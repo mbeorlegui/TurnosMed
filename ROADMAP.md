@@ -1,0 +1,182 @@
+# TurnosMed — Roadmap de Desarrollo y Entrega 2 (Nivel 2: Co-Work)
+
+> **Proyecto:** TurnosMed — Sistema de Gestión de Turnos Multicanal, Sala de Espera e Historia Clínica Electrónica  
+> **Referencias:** [Design.md](./Design.md) (Especificación Integral) · `Entrega_2_N2.docx` (Consigna UTN FRBA — Trabajo de Fin de Ciclo, Entrega 2)  
+> **Repositorio:** https://github.com/mbeorlegui/TurnosMed.git  
+> **Estado:** En progreso — este archivo se actualizará marcando cada ítem `[x]` a medida que se complete y verifique.
+
+---
+
+## Directivas Críticas de Evaluación (`Entrega_2_N2.docx`)
+
+| Criterio Evaluado | Peso | Mínimo para Aprobar |
+| :--- | :---: | :--- |
+| **App Funcionando y Enlaces Verificables** | 30% | Sitio activo en producción + repositorio público con **commits progresivos reales** (prohibido `.zip` y prohibido un único commit final). |
+| **Arquitectura y Stack Técnico Justificado** | 20% | Diagrama de arquitectura completo + UML de secuencia/clases + tabla de stack justificada frente a alternativas. |
+| **Evaluación UX/UI (Nielsen + Usuarios)** | 20% | ≥ 5 heurísticas de Nielsen contrastadas con evidencia real + prueba con usuario real. |
+| **Reflexión Crítica IA Local (SLMs)** | 20% | 4 preguntas respondidas con criterio técnico sólido (+ opcional: captura de Ollama en terminal sobre el modelo de datos). |
+| **Ciberseguridad y Riesgos OWASP** | 10% | Log de mínimo 4 riesgos OWASP mitigados en código (LLM01, API3, Privacidad/Ley 25.326, API4). |
+
+---
+
+## Fase 0 · Preparación, Especificación y Control de Versiones
+- [x] Inicializar repositorio Git en rama `main` y vincular remoto `https://github.com/mbeorlegui/TurnosMed.git`.
+- [x] Subir expediente de diseño (`Diseno_Integral_TurnosMed_CoWork2027.pdf`).
+- [x] Consolidar toda la especificación funcional, lógica, datos, seguridad y wireframes en `Design.md`.
+- [x] Leer consigna `Entrega_2_N2.docx` y generar `ROADMAP.md` con seguimiento de hitos.
+- [ ] Definir roles técnicos del equipo para la Ficha Técnica (Negocio, Lógica, Datos, UX, Cómputo) y organización destinataria.
+
+---
+
+## Fase 1 · Definición de Stack Tecnológico y Estructura Base (Monolito Modular)
+- [ ] Confirmar y documentar la **Tabla de Stack Tecnológico Justificado** (Frontend, Backend, PostgreSQL, Object Storage S3/MinIO, Modelo IA, Orquestación y Hosting/CI-CD).
+- [ ] Crear estructura de carpetas del **Monolito Modular** separando estrictamente los 3 dominios:
+  - [ ] `security_admin` (Auth, 2FA, RBAC/ABAC, Parámetros, Backups, Auditoría)
+  - [ ] `scheduling_whatsapp` (Agendas, Turnos, Concurrencia TTL, Sala de Espera, Orquestador WA)
+  - [ ] `clinical_hce` (Perfil Basal, Evoluciones Inmutables, Adendas, Borradores, Adjuntos S3)
+- [ ] Configurar `.gitignore`, `.env.example` (sin secretos reales — OWASP API3) y entorno de ejecución local (`docker-compose` / scripts dev).
+- [ ] Configurar documentación automática **OpenAPI / Swagger UI** accesible por URL.
+- [ ] Implementar logger estructurado de producción (payloads JSON sanitizados, códigos HTTP, latencia en `ms`, y consumo de `tokens` IA).
+
+---
+
+## Fase 2 · Modelo de Datos PostgreSQL, Integridad y Seeds
+- [ ] Implementar migraciones SQL/ORM para las **12 entidades** definidas en `Design.md`:
+  - [ ] `USUARIOS_INTERNOS` con `CHECK (rol != 'MEDICO' OR numero_matricula IS NOT NULL)` (`RN-07`) y `UNIQUE (numero_matricula)` + historial de contraseñas.
+  - [ ] `PACIENTES` con índice único en `dni`.
+  - [ ] `AGENDAS_DISPONIBILIDAD` (profesionales, especialidades, franjas, duración y bloqueos).
+  - [ ] `TURNOS` con **índice único parcial anti-colisión** `(id_profesional, fecha_hora_inicio) WHERE es_sobreturno = false AND estado != 'CANCELADO'`.
+  - [ ] Dominio HCE Protegido — Perfil Basal (con borrado lógico `activo = false`, nunca `DELETE` físico):
+    - [ ] `PACIENTES_ALERGIAS`
+    - [ ] `PACIENTES_ANTECEDENTES`
+    - [ ] `PACIENTES_MEDICACION_HABITUAL`
+  - [ ] `HISTORIA_CLINICA_ENTRADAS` (`BORRADOR_PENDIENTE` | `CERRADA_INMUTABLE` + `id_entrada_padre` para Adendas `RN-03`).
+  - [ ] `DOCUMENTOS_ADJUNTOS` (`ADMINISTRATIVO` | `CLINICO`, `mime_type`, `ruta_storage_privado`).
+  - [ ] `SESIONES_WHATSAPP_HANDOFF` (`modo_actual`, `resumen_contexto` JSONB, estado del ticket).
+  - [ ] `AUDITORIA_ACCESOS_HCE` (auditoría inmutable de accesos y eventos de seguridad).
+  - [ ] `PARAMETROS_Y_BACKUPS` + `HISTORIAL_BACKUPS`.
+- [ ] Crear script de datos iniciales (seed) con usuarios de prueba para cada rol (Admin, Médicos con matrícula, Recepcionista, Autorizado HCE), pacientes y agenda de ejemplo.
+
+---
+
+## Fase 3 · Módulo de Seguridad, Sesiones y Segregación de Funciones (`RF-08`, `RN-07`, `CA-03`)
+- [ ] Implementar autenticación segura con hash de contraseñas y validación de **matrícula médica obligatoria** (`RN-07`).
+- [ ] Implementar **2FA diario obligatorio** en el 1° login del día calendario (`00:00–23:59`, TOTP/OTP); reingresos del mismo día solo con contraseña.
+- [ ] Implementar **timeout por inactividad de 30 minutos** renovado por actividad (`ultima_actividad`), con soporte para aviso previo a los **28 minutos**.
+- [ ] Implementar **vencimiento configurable de contraseñas** (`dias_vencimiento_password`) con renovación forzada y bloqueo de reutilización de claves recientes.
+- [ ] Implementar middleware estricto **RBAC + ABAC**:
+  - [ ] Rol `ADMIN` bloqueado con **`403 Forbidden`** en todos los endpoints de pacientes, agenda, sala de espera, handoff WA y HCE (`CA-03`).
+  - [ ] Rol `RECEPCIONISTA` bloqueado con **`403 Forbidden`** en HCE salvo `permiso_hce_especial = true` (**solo lectura auditada**).
+  - [ ] Escritura en HCE (Perfil Basal, Evoluciones, Borradores, Adendas) exclusiva para `MEDICO`.
+- [ ] Implementar controles **OWASP** en código:
+  - [ ] **OWASP API4 (DoS / Cuotas):** Rate limiting por IP y por usuario autenticado.
+  - [ ] **OWASP API3 (Secretos):** Variables de entorno seguras + verificación pre-push sin claves expuestas.
+  - [ ] **Privacidad / Ley 25.326:** Anonimización / aislamiento de datos clínicos antes de invocar proveedores externos.
+  - [ ] **OWASP LLM01 (Prompt Injection):** Delimitación de entrada de usuario y rechazo de evasión/síntomas (integrado en Fase 5).
+- [ ] Implementar registro automático en `AUDITORIA_ACCESOS_HCE` (accesos a HCE, descargas clínicas e intentos `403`), con vista técnica de auditoría para `ADMIN` sin exponer datos de pacientes.
+
+---
+
+## Fase 4 · Módulo de Agendas, Turnos, Concurrencia y Sala de Espera (`RF-01`, `RF-02`, `RF-05`, `RN-01`, `RN-02`, `H-03`)
+- [ ] CRUD de profesionales (con validación `RN-07`), especialidades, franjas horarias, duración de turnos y bloqueos de agenda (`RF-01`).
+- [ ] CRUD y alta rápida de pacientes (`+ Agregar Paciente`) con búsqueda indexada por DNI.
+- [ ] Motor de reserva multicanal con **bloqueo temporal atómico de 5 minutos (`TTL 5m` / `RN-02`)** y liberación automática por expiración (`CA-01`).
+- [ ] Máquina de estados completa del turno (9 estados: `SOLICITADO`, `RESERVADO`, `CONFIRMADO`, `EN_SALA_DE_ESPERA`, `EN_ATENCION`, `FINALIZADO`, `CANCELADO`, `REPROGRAMACION_PENDIENTE`, `AUSENTE`).
+- [ ] Exclusividad de **sobreturnos** solo para Recepción y Médicos autenticados (`RN-01`).
+- [ ] Gestión de **Sala de Espera en vivo** (`RF-05`): check-in con `hora_llegada_sala`, llamado del médico, paso a atención, ausente/no-show y cierre.
+- [ ] Función **`Cancelar Jornada por Imprevisto` (`H-03`)**: pasar turnos del día del médico a `REPROGRAMACION_PENDIENTE`, disparar notificación masiva WhatsApp y priorizar reubicación en Recepción.
+
+---
+
+## Fase 5 · Orquestador Híbrido de WhatsApp (Reglas + LLM) y Recordatorios (`RF-03`, `RF-04`, `RN-04`, `RN-06`, `CA-02`)
+- [ ] Implementar conmutación en tiempo real configurable por `ADMIN`:
+  - [ ] Motor: `REGLAS` (árbol determinístico) vs. `LLM` (asistente IA).
+  - [ ] Modo de operación: `AUTOGESTION` | `HIBRIDO` | `RECEPCION`.
+- [ ] Implementar **pre-identificación obligatoria** (DNI + nombre + motivo) cruzando con `PACIENTES` antes de cualquier derivación (`RF-03`).
+- [ ] Implementar **Motor de Reglas** (menú estructurado para reservar, consultar y cancelar turnos).
+- [ ] Implementar **Conector LLM** con **guardarraíl clínico estricto (`RN-04`)** y protección **OWASP LLM01**:
+  - [ ] Acceso **exclusivo** a grilla horaria anónima (100% aislado de la HCE).
+  - [ ] Prohibición de responder sobre síntomas, diagnósticos o medicación (deriva a Recepción).
+  - [ ] Fallback automático ante fallo de API externa o >2 errores de comprensión.
+  - [ ] Registro en logs de payload JSON, estado HTTP 200, latencia (`ms`) y `tokens` consumidos.
+- [ ] Implementar validación de **ventana límite de cancelación (`RN-06` / `CA-02`)**: cancela y libera si `tiempo_restante >= horas_limite_cancelacion_bot`; si es menor, bloquea baja automática y crea ticket en **Bandeja Handoff de Recepción**.
+- [ ] Implementar **Bandeja de Derivaciones WhatsApp (Handoff)** para Recepción con ficha y chat pre-cargados.
+- [ ] Implementar webhook/adaptador **Meta WhatsApp Cloud API** (validación de firma) + sistema de **recordatorios automáticos configurables** (`RF-04`, ej. 24/48 hs) y simulador interactivo de WhatsApp para pruebas/auditoría en vivo.
+
+---
+
+## Fase 6 · Módulo Clínico (HCE) y Adjuntos Segregados (`RF-06`, `RF-07`, `RN-03`, `RN-05`, `RN-08`, `CA-04`, `H-01`)
+- [ ] Implementar endpoints de **Perfil Basal Estructurado** (`PACIENTES_ALERGIAS`, `PACIENTES_ANTECEDENTES`, `PACIENTES_MEDICACION_HABITUAL`) con lectura/escritura exclusiva de Médicos, solo lectura auditada para Autorizados HCE y borrado lógico (`activo = false`) con trazabilidad.
+- [ ] Implementar **Evoluciones Episódicas** (`HISTORIA_CLINICA_ENTRADAS`):
+  - [ ] Guardado en `BORRADOR_PENDIENTE` y **autoguardado automático ante timeout de 30 min** (`H-01` / `RN-08` / `CA-04`).
+  - [ ] Cierre definitivo `CERRADA_INMUTABLE` estampando `numero_matricula`, impidiendo `UPDATE`/`DELETE` en código y base de datos (`RN-03`).
+  - [ ] Creación de **Adendas** vinculadas (`id_entrada_padre`) sobre evoluciones cerradas.
+- [ ] Implementar gestión de **Documentos Adjuntos Opcionales (`RF-07` / `RN-05`)**:
+  - [ ] Validación estricta de MIME (`image/jpeg`, `image/png`, `application/pdf`) y tamaño ≤ 10 MB.
+  - [ ] Almacenamiento en **Object Storage (S3 / MinIO)** privado con cifrado en reposo.
+  - [ ] Descarga exclusiva mediante **Signed URLs temporales (5 minutos)**.
+  - [ ] Segregación de acceso: `ADMINISTRATIVO` (Recepción + Médicos) vs. `CLINICO` (solo permisos HCE).
+
+---
+
+## Fase 7 · Backups Cifrados y Doble Modo de Restauración (`RF-08`, `H-02`, `H-04`)
+- [ ] Implementar empaquetado y cifrado híbrido exclusivo de aplicación:
+  - [ ] Derivación de clave (**KDF**) combinando contraseña de backup definida por Admin + `APP_MASTER_KEY`.
+  - [ ] Emisión de **Clave Maestra de Recuperación física (`Recovery Key`, `H-02`)** en inicialización.
+  - [ ] Cifrado **`AES-256-GCM`** + firma de integridad **`HMAC-SHA256`** (ilegible fuera de la app).
+- [ ] Implementar backups **manuales** y **automáticos programados** (frecuencia diaria/semanal, hora de ejecución, retención) con registro en `HISTORIAL_BACKUPS`.
+- [ ] Implementar **Modo 1 — Restauración Completa desde Cero** (Disaster Recovery en instancia limpia con contraseña de backup + `Recovery Key`, reconstruyendo DB, parámetros y adjuntos).
+- [ ] Implementar **Modo 2 — Verificación y Actualización Diferencial (`H-04`)**:
+  - [ ] Descifrado en memoria temporal segura y comparación por **UUID** y **`updated_at`**.
+  - [ ] **Previsualización** previa al Administrador (solo métricas/conteos, sin exponer contenido clínico).
+  - [ ] Inserción/reparación exclusiva de faltantes sin pisar cambios más recientes y respetando inmutabilidad `RN-03`.
+
+---
+
+## Fase 8 · Frontend Completo con Segregación de Roles y UX/UI (Diagrama 5 + Nielsen)
+- [ ] Pantalla de **Login**, verificación **2FA diario**, cambio forzado por **contraseña vencida** y modal de **aviso de inactividad a los 28 min** + cierre automático a los 30 min (con autoguardado si es médico).
+- [ ] **Panel Recepcionista:**
+  - [ ] Menú izquierdo: `Agenda y Sala de Espera`, `Derivaciones WhatsApp` (con badge contador), `Padrón de Pacientes`, `[+ Agregar Paciente]`.
+  - [ ] Agenda diaria filtrable por médico, `[+ Turno]`, `[+ Sobreturno (RN-01)]`, `[Cancelar Jornada (H-03)]`, tabla en vivo y acciones operativas.
+  - [ ] Panel de Sala de Espera (con acceso a adjuntos `ADMINISTRATIVO`) y Bandeja Handoff WA (`[Tomar Caso]` con contexto pre-cargado y alerta `< 24h`).
+- [ ] **Visor Médico (HCE):**
+  - [ ] Menú lateral persistente durante la consulta (`Mi Agenda y Sala de Espera`, `Pacientes`, `[+ Agregar Paciente]`, sin `Derivaciones WhatsApp`).
+  - [ ] **Banner superior fijo** de alerta de alergias activas (destacando `GRAVE_ANAFILAXIA`).
+  - [ ] Vistas de Perfil Basal (Alergias, Antecedentes, Medicación Habitual, Estudios Clínicos PDF), editor de evolución con indicador de borrador automático, `[Cerrar Inmutable]` y listado de previas con `[+ Adenda]`.
+- [ ] **Panel Administrador (Estrictamente Técnico — Sin Acceso a Pacientes):**
+  - [ ] Menú exclusivo: `Usuarios y Matrículas`, `Configuración Bot (LLM / Reglas)`, `Reglas y Seguridad / Backups`, `Auditoría (Sin Pacientes)`.
+  - [ ] Controles editables: Motor (`Reglas`/`LLM`), Modo operación, Ventana cancelación `RN-06`, Recordatorios, Vencimiento de contraseñas, Timeout 30m, 2FA diario, Backup automático/manual y Modos 1 y 2 de restauración.
+- [ ] **Portal Público Web de Reservas** (5 pasos: DNI/teléfono → Especialidad/Médico → Horario con contador visible `TTL 05:00` → Adjunto opcional con botón `Omitir` → Confirmación) + **Simulador/Chat WhatsApp** conectado al orquestador real.
+- [ ] Verificar cumplimiento de **≥ 5 Heurísticas de Nielsen** (visibilidad de estado/loading IA, coincidencia con el mundo real sin errores crudos, control y libertad para cancelar/reiniciar, prevención de errores en frontend, mensajes claros de error ante caídas/límites).
+
+---
+
+## Fase 9 · Pruebas, Despliegue en Producción y Auditoría de Silicio (30% Nota)
+- [ ] Escribir y ejecutar suite de pruebas automatizadas validando:
+  - [ ] `CA-01` (concurrencia atómica TTL 5m entre canales).
+  - [ ] `CA-02` (ventana cancelación `RN-06` y handoff a Recepción).
+  - [ ] `CA-03` (segregación `403` del Administrador y Recepcionista sin permiso).
+  - [ ] `CA-04` (autoguardado en `BORRADOR_PENDIENTE` por timeout 30m).
+  - [ ] `RN-03` (inmutabilidad HCE + adendas), `RN-04` (guardarraíl LLM / OWASP LLM01), `RN-07` (matrícula obligatoria) y backups cifrados Modos 1 y 2.
+- [ ] Realizar auditoría de secretos en el repositorio antes de publicar (OWASP API3).
+- [ ] Desplegar aplicación completa en **producción** (Frontend + Backend + PostgreSQL + Object Storage + Swagger UI + Logs/Dashboard accesibles) con URL pública verificable.
+- [ ] Realizar **prueba con usuario real** (requerido en Matriz de Evaluación UX/UI) y documentar hallazgos y ajustes.
+- [ ] Recolectar **Evidencia Empírica de Silicio (Sección 3)**:
+  - [ ] Mínimo 3 capturas del Frontend en producción (Login/Principal, flujo central de reserva/HCE, salida procesada por la IA).
+  - [ ] Trazas reales de terminal/logs de producción mostrando payloads JSON, HTTP `200`, tiempos de respuesta en `ms` y `tokens` consumidos.
+
+---
+
+## Fase 10 · IA Local (LLMs/SLMs) y Documento Final de Entrega (`Entrega_2_N2`)
+- [ ] *(Opcional — Suma Puntos)* Ejecutar **Ollama** en terminal con un modelo local (ej. Llama 3.2 / Gemma / Phi-3) respondiendo una consulta ligada al modelo de datos de TurnosMed y guardar captura.
+- [ ] Completar documento final de entrega siguiendo exactamente la estructura de `Entrega_2_N2.docx`:
+  - [ ] Portada formal, Ficha Técnica y Resumen Ejecutivo (≤ 250 palabras) + imagen profesional (sin estética caricaturesca, opcional según guía visual).
+  - [ ] **Tabla Obligatoria de Acceso Directo (Primera Página):** URL GitHub, URL App en Vivo, URL Swagger/Logs/Dashboards (y Video Demo ≤ 3 min si aplica).
+  - [ ] **Sección 1:** Diagrama de Arquitectura definitivo en producción + UML de Secuencia o Clases.
+  - [ ] **Sección 2:** Tabla de Stack Tecnológico Justificado.
+  - [ ] **Sección 3:** Evidencia Empírica de Silicio (≥ 3 capturas Frontend + logs reales JSON/HTTP 200/ms/tokens).
+  - [ ] **Sección 4:** Evaluación UX/UI (≥ 5 heurísticas de Nielsen con evidencia + resultados de prueba con usuario real).
+  - [ ] **Sección 5:** Log de Ciberseguridad OWASP (≥ 4 riesgos mitigados en código).
+  - [ ] **Sección 6:** Registro Crítico de Co-Work (tabla de herramientas IA + reflexión obligatoria de 1 párrafo).
+  - [ ] **Sección 7 (Parte 2 — IA Local):** 4 preguntas analíticas desarrolladas (≥ 1 párrafo cada una: Sustitución de componentes, Aporte al negocio, Transformación profesional, Limitaciones concretas) + captura opcional de Ollama.
+- [ ] Verificación final previa a la entrega: todos los enlaces públicos funcionando, historial progresivo de commits en GitHub limpio y completo, y cero archivos `.zip/.rar` en el campus.
