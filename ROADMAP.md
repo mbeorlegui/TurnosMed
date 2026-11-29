@@ -29,14 +29,14 @@
 ---
 
 ## Fase 1 · Definición de Stack Tecnológico y Estructura Base (Monolito Modular)
-- [ ] Confirmar y documentar la **Tabla de Stack Tecnológico Justificado** (Frontend, Backend, PostgreSQL, Object Storage S3/MinIO, Modelo IA, Orquestación y Hosting/CI-CD).
-- [ ] Crear estructura de carpetas del **Monolito Modular** separando estrictamente los 3 dominios:
-  - [ ] `security_admin` (Auth, 2FA, RBAC/ABAC, Parámetros, Backups, Auditoría)
-  - [ ] `scheduling_whatsapp` (Agendas, Turnos, Concurrencia TTL, Sala de Espera, Orquestador WA)
-  - [ ] `clinical_hce` (Perfil Basal, Evoluciones Inmutables, Adendas, Borradores, Adjuntos S3)
-- [ ] Configurar `.gitignore`, `.env.example` (sin secretos reales — OWASP API3) y entorno de ejecución local (`docker-compose` / scripts dev).
-- [ ] Configurar documentación automática **OpenAPI / Swagger UI** accesible por URL.
-- [ ] Implementar logger estructurado de producción (payloads JSON sanitizados, códigos HTTP, latencia en `ms`, y consumo de `tokens` IA).
+- [x] Confirmar y documentar la **Tabla de Stack Tecnológico Justificado** (Frontend, Backend, PostgreSQL, Object Storage S3/MinIO, Modelo IA, Orquestación y Hosting/CI-CD).
+- [x] Crear estructura de carpetas del **Monolito Modular** separando estrictamente los 3 dominios:
+  - [x] `security_admin` (Auth, 2FA, RBAC/ABAC, Parámetros, Backups, Auditoría)
+  - [x] `scheduling_whatsapp` (Agendas, Turnos, Concurrencia TTL, Sala de Espera, Orquestador WA)
+  - [x] `clinical_hce` (Perfil Basal, Evoluciones Inmutables, Adendas, Borradores, Adjuntos S3)
+- [x] Configurar `.gitignore`, `.env.example` (sin secretos reales — OWASP API3) y entorno de ejecución local (`docker-compose` / scripts dev).
+- [x] Configurar documentación automática **OpenAPI / Swagger UI** accesible por URL.
+- [x] Implementar logger estructurado de producción (payloads JSON sanitizados, códigos HTTP, latencia en `ms`, y consumo de `tokens` IA).
 
 ---
 

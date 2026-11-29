@@ -1,0 +1,10 @@
+[project]
+name = "turnosmed-backend"
+version = "0.1.0"
+description = "TurnosMed Modular Monolith Backend (FastAPI + PostgreSQL + S3/MinIO)"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-v --tb=short"
