@@ -30,6 +30,24 @@ def create_s3_client(settings: Settings | None = None, *, public: bool = False) 
     )
 
 
+def ensure_private_buckets(settings: Settings | None = None) -> dict[str, str]:
+    """Ensure private S3/MinIO buckets exist (used in local/dev startup)."""
+    cfg = settings or get_settings()
+    results: dict[str, str] = {}
+    try:
+        client = create_s3_client(cfg, public=False)
+        for bucket_name in (cfg.s3_bucket_attachments, cfg.s3_bucket_backups):
+            try:
+                client.head_bucket(Bucket=bucket_name)
+                results[bucket_name] = "exists"
+            except ClientError:
+                client.create_bucket(Bucket=bucket_name)
+                results[bucket_name] = "created"
+    except (BotoCoreError, Exception) as exc:
+        results["_error"] = type(exc).__name__
+    return results
+
+
 def check_storage_health(settings: Settings | None = None) -> dict[str, Any]:
     """Check availability of private S3/MinIO buckets for attachments and encrypted backups."""
     cfg = settings or get_settings()

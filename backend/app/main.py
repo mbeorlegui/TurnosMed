@@ -12,7 +12,7 @@ from app.core.config import get_settings
 from app.core.database import check_database_health
 from app.core.logging import configure_logging
 from app.core.middleware import StructuredLoggingMiddleware
-from app.core.storage import check_storage_health
+from app.core.storage import check_storage_health, ensure_private_buckets
 from app.core.telemetry import telemetry_store
 from app.domains.clinical_hce.router import router as clinical_router
 from app.domains.scheduling_whatsapp.router import router as scheduling_router
@@ -66,6 +66,12 @@ class MetricsResponse(BaseModel):
 async def lifespan(_: FastAPI):
     settings = get_settings()
     logger = logging.getLogger("turnosmed.lifecycle")
+    if settings.app_env == "development":
+        bucket_status = ensure_private_buckets(settings)
+        logger.info(
+            "Storage buckets checked",
+            extra={"event": "storage.init", "context": bucket_status},
+        )
     logger.info(
         "TurnosMed backend started",
         extra={
