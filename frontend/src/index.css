@@ -7,10 +7,20 @@
     color-scheme: light;
   }
 
+  .dark {
+    color-scheme: dark;
+  }
+
   body {
     background-color: #f8fafc;
     color: #0f172a;
     caret-color: #0f766e;
+  }
+
+  .dark body {
+    background-color: #020617;
+    color: #f1f5f9;
+    caret-color: #2dd4bf;
   }
 
   ::selection {
@@ -18,9 +28,18 @@
     color: #134e4a;
   }
 
+  .dark ::selection {
+    background-color: #134e4a;
+    color: #ccfbf1;
+  }
+
   :focus-visible {
     outline: 2px solid #0f766e;
     outline-offset: 2px;
+  }
+
+  .dark :focus-visible {
+    outline-color: #2dd4bf;
   }
 }
 
