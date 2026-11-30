@@ -60,20 +60,20 @@
 ---
 
 ## Fase 3 · Módulo de Seguridad, Sesiones y Segregación de Funciones (`RF-08`, `RN-07`, `CA-03`)
-- [ ] Implementar autenticación segura con hash de contraseñas y validación de **matrícula médica obligatoria** (`RN-07`).
-- [ ] Implementar **2FA diario obligatorio** en el 1° login del día calendario (`00:00–23:59`, TOTP/OTP); reingresos del mismo día solo con contraseña.
-- [ ] Implementar **timeout por inactividad de 30 minutos** renovado por actividad (`ultima_actividad`), con soporte para aviso previo a los **28 minutos**.
-- [ ] Implementar **vencimiento configurable de contraseñas** (`dias_vencimiento_password`) con renovación forzada y bloqueo de reutilización de claves recientes.
-- [ ] Implementar middleware estricto **RBAC + ABAC**:
-  - [ ] Rol `ADMIN` bloqueado con **`403 Forbidden`** en todos los endpoints de pacientes, agenda, sala de espera, handoff WA y HCE (`CA-03`).
-  - [ ] Rol `RECEPCIONISTA` bloqueado con **`403 Forbidden`** en HCE salvo `permiso_hce_especial = true` (**solo lectura auditada**).
-  - [ ] Escritura en HCE (Perfil Basal, Evoluciones, Borradores, Adendas) exclusiva para `MEDICO`.
-- [ ] Implementar controles **OWASP** en código:
-  - [ ] **OWASP API4 (DoS / Cuotas):** Rate limiting por IP y por usuario autenticado.
-  - [ ] **OWASP API3 (Secretos):** Variables de entorno seguras + verificación pre-push sin claves expuestas.
-  - [ ] **Privacidad / Ley 25.326:** Anonimización / aislamiento de datos clínicos antes de invocar proveedores externos.
+- [x] Implementar autenticación segura con hash de contraseñas y validación de **matrícula médica obligatoria** (`RN-07`).
+- [x] Implementar **2FA diario obligatorio** en el 1° login del día calendario (`00:00–23:59`, TOTP/OTP); reingresos del mismo día solo con contraseña.
+- [x] Implementar **timeout por inactividad de 30 minutos** renovado por actividad (`ultima_actividad`), con soporte para aviso previo a los **28 minutos**.
+- [x] Implementar **vencimiento configurable de contraseñas** (`dias_vencimiento_password`) con renovación forzada y bloqueo de reutilización de claves recientes.
+- [x] Implementar middleware estricto **RBAC + ABAC**:
+  - [x] Rol `ADMIN` bloqueado con **`403 Forbidden`** en todos los endpoints de pacientes, agenda, sala de espera, handoff WA y HCE (`CA-03`).
+  - [x] Rol `RECEPCIONISTA` bloqueado con **`403 Forbidden`** en HCE salvo `permiso_hce_especial = true` (**solo lectura auditada**).
+  - [x] Escritura en HCE (Perfil Basal, Evoluciones, Borradores, Adendas) exclusiva para `MEDICO`.
+- [x] Implementar controles **OWASP** en código:
+  - [x] **OWASP API4 (DoS / Cuotas):** Rate limiting por IP y por usuario autenticado.
+  - [x] **OWASP API3 (Secretos):** Variables de entorno seguras + verificación pre-push sin claves expuestas.
+  - [x] **Privacidad / Ley 25.326:** Anonimización / aislamiento de datos clínicos antes de invocar proveedores externos.
   - [ ] **OWASP LLM01 (Prompt Injection):** Delimitación de entrada de usuario y rechazo de evasión/síntomas (integrado en Fase 5).
-- [ ] Implementar registro automático en `AUDITORIA_ACCESOS_HCE` (accesos a HCE, descargas clínicas e intentos `403`), con vista técnica de auditoría para `ADMIN` sin exponer datos de pacientes.
+- [x] Implementar registro automático en `AUDITORIA_ACCESOS_HCE` (accesos a HCE, descargas clínicas e intentos `403`), con vista técnica de auditoría para `ADMIN` sin exponer datos de pacientes.
 
 ---
 
