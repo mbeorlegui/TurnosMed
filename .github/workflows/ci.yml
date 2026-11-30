@@ -1,0 +1,188 @@
+name: TurnosMed CI
+
+on:
+  push:
+    branches:
+      - main
+      - "feature/**"
+      - "fix/**"
+      - "chore/**"
+  pull_request:
+    branches:
+      - main
+      - "feature/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  security-hygiene:
+    name: Seguridad & Higiene (OWASP API3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout del repositorio
+        uses: actions/checkout@v4
+
+      - name: Verificar ausencia de archivos sensibles o prohibidos (OWASP API3)
+        run: |
+          set -euo pipefail
+          FORBIDDEN="$(git ls-files | grep -E '(^|/)\.env(\..+)?$|\.(tmbak|pem|key|p12|pfx|zip|rar)$' | grep -vE '(^|/)\.env\.(example|sample|template)$' || true)"
+          if [ -n "$FORBIDDEN" ]; then
+            echo "::error::Archivos sensibles o prohibidos versionados en Git:"
+            echo "$FORBIDDEN"
+            exit 1
+          fi
+          test -f .env.example
+
+      - name: Escaneo de patrones de secretos expuestos en archivos versionados
+        run: |
+          set -euo pipefail
+          HITS="$(
+            git grep -I -n -E '(gsk_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----)' \
+              -- . ':!.githooks/pre-commit' ':!.github/workflows/ci.yml' || true
+          )"
+          if [ -n "$HITS" ]; then
+            echo "::error::Posibles credenciales o claves privadas detectadas en el repositorio (OWASP API3):"
+            echo "$HITS"
+            exit 1
+          fi
+
+      - name: Validar sintaxis de Docker Compose
+        run: docker compose config -q
+
+  backend-ci:
+    name: Backend · Lint, Migraciones & Pytest
+    runs-on: ubuntu-latest
+    needs: [security-hygiene]
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: turnosmed_ci
+          POSTGRES_PASSWORD: turnosmed_ci_password
+          POSTGRES_DB: turnosmed_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U turnosmed_ci -d turnosmed_ci"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      APP_ENV: test
+      DATABASE_URL: postgresql+psycopg://turnosmed_ci:turnosmed_ci_password@localhost:5432/turnosmed_ci
+      JWT_SECRET_KEY: ci_only_ephemeral_jwt_secret_key_for_automated_testing_64chars_min
+      APP_MASTER_KEY: ci_only_ephemeral_master_key_for_automated_testing_64chars_minimum
+      CI_VERIFY_POSTGRES: "true"
+
+    steps:
+      - name: Checkout del repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python 3.12 con caché de pip
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Instalar dependencias del backend
+        working-directory: backend
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Linting estático (Ruff) y verificación de bytecode Python
+        working-directory: backend
+        run: |
+          ruff check app tests alembic
+          python -m compileall -q app alembic tests
+
+      - name: Verificar migraciones Alembic contra PostgreSQL 16
+        working-directory: backend
+        run: |
+          alembic heads
+          alembic upgrade head
+
+      - name: Ejecutar suite Pytest + cobertura + conectividad PostgreSQL
+        working-directory: backend
+        run: |
+          pytest --cov=app --cov-report=term-missing --junitxml=pytest-report.xml
+          {
+            echo "### Backend CI — Superado"
+            echo "- **Ruff Lint & Bytecode:** OK"
+            echo "- **Alembic Migrations (\`upgrade head\`):** OK (PostgreSQL 16)"
+            echo "- **Pytest Suite (Unit + Arquitectura RN-04 + DB Live):** OK"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publicar reporte JUnit de Pytest
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-pytest-report
+          path: backend/pytest-report.xml
+          if-no-files-found: ignore
+          retention-days: 7
+
+  frontend-ci:
+    name: Frontend · Typecheck, Tests & Build
+    runs-on: ubuntu-latest
+    needs: [security-hygiene]
+    timeout-minutes: 10
+    steps:
+      - name: Checkout del repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 20 con caché de npm
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Instalar dependencias con lockfile (npm ci)
+        working-directory: frontend
+        run: npm ci
+
+      - name: Verificar tipado estricto TypeScript
+        working-directory: frontend
+        run: npm run typecheck
+
+      - name: Ejecutar tests de componentes y estado (Vitest)
+        working-directory: frontend
+        run: npm test
+
+      - name: Construir bundle de producción (Vite Build)
+        working-directory: frontend
+        env:
+          VITE_API_BASE_URL: http://localhost:8000
+          VITE_DEMO_MODE: "true"
+        run: |
+          npm run build
+          test -f dist/index.html
+          {
+            echo "### Frontend CI — Superado"
+            echo "- **TypeScript (\`tsc --noEmit\`):** OK"
+            echo "- **Vitest Component & Health Tests:** OK"
+            echo "- **Vite Production Build (\`dist/\`):** OK"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  stack-smoke-e2e:
+    name: Smoke E2E · Levantamiento Integral Docker
+    runs-on: ubuntu-latest
+    needs: [backend-ci, frontend-ci]
+    timeout-minutes: 15
+    steps:
+      - name: Checkout del repositorio
+        uses: actions/checkout@v4
+
+      - name: Levantar stack completo y verificar salud + tests en vivo
+        run: bash scripts/ci-smoke-test.sh

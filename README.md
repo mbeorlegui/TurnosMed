@@ -1,5 +1,7 @@
 # TurnosMed
 
+[![TurnosMed CI](https://github.com/mbeorlegui/TurnosMed/actions/workflows/ci.yml/badge.svg)](https://github.com/mbeorlegui/TurnosMed/actions/workflows/ci.yml)
+
 **Sistema de Gestión de Turnos Multicanal, Sala de Espera e Historia Clínica Electrónica** diseñado para consultorios multiprofesionales bajo el marco regulatorio argentino (**Ley 25.326** de Protección de Datos Personales y **Ley 26.529** de Derechos del Paciente).
 
 > **Documentación fuente única de verdad:**  
@@ -52,10 +54,28 @@ No requiere instalar Python ni Node.js localmente; solo **Docker Desktop** (en e
    - **Métricas Técnicas:** http://localhost:8000/api/metrics
    - **Consola MinIO (S3 local):** http://localhost:9001 (ingresá con `S3_ACCESS_KEY_ID` y `S3_SECRET_ACCESS_KEY` de tu `.env`, o `turnosmed_minio` / `turnosmed_minio_pwd` si ejecutás sin `.env`).
 
-4. Ejecutar pruebas automatizadas del backend dentro de Docker:
+4. Ejecutar pruebas y controles de calidad dentro de Docker:
    ```bash
-   docker compose exec backend pytest
+   # Backend: linting, migraciones y suite pytest con cobertura
+   docker compose exec backend ruff check app tests alembic
+   docker compose exec backend pytest --cov=app
+
+   # Frontend: typecheck estricto, tests unitarios (Vitest) y build de producción
+   docker compose exec frontend npm run typecheck
+   docker compose exec frontend npm test
+   docker compose exec frontend npm run build
    ```
+
+---
+
+## Integración Continua (GitHub Actions CI/CD)
+
+El workflow [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) se ejecuta automáticamente en cada `push` (`main`, `feature/**`, `fix/**`, `chore/**`), en cada Pull Request y bajo demanda (`workflow_dispatch`), controlando 4 etapas:
+
+1. **Seguridad & Higiene (`OWASP API3`):** Bloquea archivos sensibles (`.env`, `.tmbak`, claves privadas), escanea patrones de credenciales expuestas y valida `docker-compose.yml`.
+2. **Backend CI (`Python 3.12` + `PostgreSQL 16`):** Ejecuta `ruff`, verifica bytecode, aplica migraciones `alembic upgrade head` sobre PostgreSQL real y corre `pytest` con cobertura y reporte JUnit.
+3. **Frontend CI (`Node.js 20`):** Ejecuta `npm ci`, `tsc --noEmit`, tests de componentes y diagnóstico con `Vitest` y empaquetado productivo con `vite build`.
+4. **Smoke E2E (`Docker Compose`):** Ejecuta [`scripts/ci-smoke-test.sh`](./scripts/ci-smoke-test.sh) para levantar `PostgreSQL + MinIO + FastAPI + Vite`, verificar que `/api/health` alcance `status: ok` (incluyendo buckets S3 privados), validar `/docs`, `/openapi.json`, `/api/metrics`, los 3 dominios del monolito modular, la respuesta del frontend y correr `pytest` dentro del contenedor activo.
 
 ---
 
