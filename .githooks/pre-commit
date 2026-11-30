@@ -1,0 +1,53 @@
+#!/usr/bin/env sh
+set -eu
+
+# 1. Bloquear commits directos a main (permite completar un merge con MERGE_HEAD)
+branch="$(git symbolic-ref --short HEAD 2>/dev/null || true)"
+merge_head="$(git rev-parse --git-path MERGE_HEAD 2>/dev/null || true)"
+
+if [ "$branch" = "main" ] && [ ! -f "$merge_head" ]; then
+  echo "ERROR [pre-commit]: No se permiten commits directos a 'main'." >&2
+  echo "Crea una rama (ej: git checkout -b feature/fase-1) y volve a intentar." >&2
+  exit 1
+fi
+
+# 2. Bloquear archivos sensibles o prohibidos en staging (OWASP API3)
+staged_files="$(git diff --cached --name-only --diff-filter=ACMR)"
+
+if [ -n "$staged_files" ]; then
+  while IFS= read -r file; do
+    [ -z "$file" ] && continue
+    base="$(basename "$file")"
+
+    case "$base" in
+      .env.example|.env.sample|.env.template)
+        ;;
+      .env|.env.*)
+        echo "ERROR [pre-commit]: Archivo de entorno prohibido en staging: '$file' (OWASP API3)." >&2
+        exit 1
+        ;;
+      *.tmbak|*.pem|*.key|*.p12|*.pfx|*.zip|*.rar)
+        echo "ERROR [pre-commit]: Archivo sensible o comprimido prohibido en staging: '$file'." >&2
+        exit 1
+        ;;
+    esac
+  done <<EOF
+$staged_files
+EOF
+fi
+
+# 3. Escaneo basico de secretos en lineas agregadas (OWASP API3)
+secret_hits="$(
+  git diff --cached -U0 -- ':!.githooks/pre-commit' \
+    | grep -E '^\+[^+]' \
+    | grep -E '(gsk_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----)' \
+    || true
+)"
+
+if [ -n "$secret_hits" ]; then
+  echo "ERROR [pre-commit]: Posible secreto o clave detectada en los cambios staged (OWASP API3)." >&2
+  echo "Revisa 'git diff --cached' y move cualquier credencial a variables de entorno (.env)." >&2
+  exit 1
+fi
+
+exit 0
