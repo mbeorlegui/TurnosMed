@@ -41,21 +41,21 @@
 ---
 
 ## Fase 2 · Modelo de Datos PostgreSQL, Integridad y Seeds
-- [ ] Implementar migraciones SQL/ORM para las **12 entidades** definidas en `Design.md`:
-  - [ ] `USUARIOS_INTERNOS` con `CHECK (rol != 'MEDICO' OR numero_matricula IS NOT NULL)` (`RN-07`) y `UNIQUE (numero_matricula)` + historial de contraseñas.
-  - [ ] `PACIENTES` con índice único en `dni`.
-  - [ ] `AGENDAS_DISPONIBILIDAD` (profesionales, especialidades, franjas, duración y bloqueos).
-  - [ ] `TURNOS` con **índice único parcial anti-colisión** `(id_profesional, fecha_hora_inicio) WHERE es_sobreturno = false AND estado != 'CANCELADO'`.
-  - [ ] Dominio HCE Protegido — Perfil Basal (con borrado lógico `activo = false`, nunca `DELETE` físico):
-    - [ ] `PACIENTES_ALERGIAS`
-    - [ ] `PACIENTES_ANTECEDENTES`
-    - [ ] `PACIENTES_MEDICACION_HABITUAL`
-  - [ ] `HISTORIA_CLINICA_ENTRADAS` (`BORRADOR_PENDIENTE` | `CERRADA_INMUTABLE` + `id_entrada_padre` para Adendas `RN-03`).
-  - [ ] `DOCUMENTOS_ADJUNTOS` (`ADMINISTRATIVO` | `CLINICO`, `mime_type`, `ruta_storage_privado`).
-  - [ ] `SESIONES_WHATSAPP_HANDOFF` (`modo_actual`, `resumen_contexto` JSONB, estado del ticket).
-  - [ ] `AUDITORIA_ACCESOS_HCE` (auditoría inmutable de accesos y eventos de seguridad).
-  - [ ] `PARAMETROS_Y_BACKUPS` + `HISTORIAL_BACKUPS`.
-- [ ] Crear script de datos iniciales (seed) con usuarios de prueba para cada rol (Admin, Médicos con matrícula, Recepcionista, Autorizado HCE), pacientes y agenda de ejemplo.
+- [x] Implementar migraciones SQL/ORM para las **12 entidades** definidas en `Design.md`:
+  - [x] `USUARIOS_INTERNOS` con `CHECK (rol != 'MEDICO' OR numero_matricula IS NOT NULL)` (`RN-07`) y `UNIQUE (numero_matricula)` + historial de contraseñas.
+  - [x] `PACIENTES` con índice único en `dni`.
+  - [x] `AGENDAS_DISPONIBILIDAD` (profesionales, especialidades, franjas, duración y bloqueos).
+  - [x] `TURNOS` con **índice único parcial anti-colisión** `(id_profesional, fecha_hora_inicio) WHERE es_sobreturno = false AND estado != 'CANCELADO'`.
+  - [x] Dominio HCE Protegido — Perfil Basal (con borrado lógico `activo = false`, nunca `DELETE` físico):
+    - [x] `PACIENTES_ALERGIAS`
+    - [x] `PACIENTES_ANTECEDENTES`
+    - [x] `PACIENTES_MEDICACION_HABITUAL`
+  - [x] `HISTORIA_CLINICA_ENTRADAS` (`BORRADOR_PENDIENTE` | `CERRADA_INMUTABLE` + `id_entrada_padre` para Adendas `RN-03`).
+  - [x] `DOCUMENTOS_ADJUNTOS` (`ADMINISTRATIVO` | `CLINICO`, `mime_type`, `ruta_storage_privado`).
+  - [x] `SESIONES_WHATSAPP_HANDOFF` (`modo_actual`, `resumen_contexto` JSONB, estado del ticket).
+  - [x] `AUDITORIA_ACCESOS_HCE` (auditoría inmutable de accesos y eventos de seguridad).
+  - [x] `PARAMETROS_Y_BACKUPS` + `HISTORIAL_BACKUPS`.
+- [x] Crear script de datos iniciales (seed) con usuarios de prueba para cada rol (Admin, Médicos con matrícula, Recepcionista, Autorizado HCE), pacientes y agenda de ejemplo.
 
 ---
 

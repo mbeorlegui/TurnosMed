@@ -28,6 +28,8 @@ const MOCK_HEALTH_OK: HealthResponse = {
 describe("TurnosMed App startup & health diagnostics", () => {
   afterEach(() => {
     vi.restoreAllMocks();
+    window.localStorage.clear();
+    document.documentElement.classList.remove("dark");
   });
 
   it("renders operational health status, dependencies, and modular domains", async () => {
@@ -65,5 +67,24 @@ describe("TurnosMed App startup & health diagnostics", () => {
       expect(screen.getByText("security_admin")).toBeInTheDocument();
     });
     expect(spy).toHaveBeenCalledTimes(2);
+  });
+
+  it("toggles dark mode and persists theme preference in localStorage", async () => {
+    vi.spyOn(api, "fetchHealth").mockResolvedValueOnce(MOCK_HEALTH_OK);
+
+    render(<App />);
+
+    const toggleBtn = screen.getByRole("button", { name: /cambiar a modo nocturno/i });
+    expect(toggleBtn).toHaveAttribute("aria-pressed", "false");
+    expect(document.documentElement.classList.contains("dark")).toBe(false);
+
+    fireEvent.click(toggleBtn);
+
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
+    expect(window.localStorage.getItem("turnosmed-theme")).toBe("dark");
+    expect(screen.getByRole("button", { name: /cambiar a modo claro/i })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
   });
 });

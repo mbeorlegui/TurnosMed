@@ -99,7 +99,8 @@ if [ "$FRONTEND_OK" != "true" ]; then
   exit 1
 fi
 
-echo "[CI Smoke] Ejecutando suite pytest dentro del contenedor backend en ejecución..."
+echo "[CI Smoke] Ejecutando migraciones Alembic y suite pytest dentro del contenedor backend en ejecución..."
+docker compose exec -T backend alembic upgrade head
 docker compose exec -T -e CI_VERIFY_POSTGRES=true backend pytest
 
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
