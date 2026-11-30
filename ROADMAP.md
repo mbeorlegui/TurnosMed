@@ -78,13 +78,13 @@
 ---
 
 ## Fase 4 · Módulo de Agendas, Turnos, Concurrencia y Sala de Espera (`RF-01`, `RF-02`, `RF-05`, `RN-01`, `RN-02`, `H-03`)
-- [ ] CRUD de profesionales (con validación `RN-07`), especialidades, franjas horarias, duración de turnos y bloqueos de agenda (`RF-01`).
-- [ ] CRUD y alta rápida de pacientes (`+ Agregar Paciente`) con búsqueda indexada por DNI.
-- [ ] Motor de reserva multicanal con **bloqueo temporal atómico de 5 minutos (`TTL 5m` / `RN-02`)** y liberación automática por expiración (`CA-01`).
-- [ ] Máquina de estados completa del turno (9 estados: `SOLICITADO`, `RESERVADO`, `CONFIRMADO`, `EN_SALA_DE_ESPERA`, `EN_ATENCION`, `FINALIZADO`, `CANCELADO`, `REPROGRAMACION_PENDIENTE`, `AUSENTE`).
-- [ ] Exclusividad de **sobreturnos** solo para Recepción y Médicos autenticados (`RN-01`).
-- [ ] Gestión de **Sala de Espera en vivo** (`RF-05`): check-in con `hora_llegada_sala`, llamado del médico, paso a atención, ausente/no-show y cierre.
-- [ ] Función **`Cancelar Jornada por Imprevisto` (`H-03`)**: pasar turnos del día del médico a `REPROGRAMACION_PENDIENTE`, disparar notificación masiva WhatsApp y priorizar reubicación en Recepción.
+- [x] CRUD de profesionales (con validación `RN-07`), especialidades, franjas horarias, duración de turnos y bloqueos de agenda (`RF-01`).
+- [x] CRUD y alta rápida de pacientes (`+ Agregar Paciente`) con búsqueda indexada por DNI.
+- [x] Motor de reserva multicanal con **bloqueo temporal atómico de 5 minutos (`TTL 5m` / `RN-02`)** y liberación automática por expiración (`CA-01`).
+- [x] Máquina de estados completa del turno (9 estados: `SOLICITADO`, `RESERVADO`, `CONFIRMADO`, `EN_SALA_DE_ESPERA`, `EN_ATENCION`, `FINALIZADO`, `CANCELADO`, `REPROGRAMACION_PENDIENTE`, `AUSENTE`).
+- [x] Exclusividad de **sobreturnos** solo para Recepción y Médicos autenticados (`RN-01`).
+- [x] Gestión de **Sala de Espera en vivo** (`RF-05`): check-in con `hora_llegada_sala`, llamado del médico, paso a atención, ausente/no-show y cierre.
+- [x] Función **`Cancelar Jornada por Imprevisto` (`H-03`)**: pasar turnos del día del médico a `REPROGRAMACION_PENDIENTE`, disparar notificación masiva WhatsApp y priorizar reubicación en Recepción.
 
 ---
 
