@@ -28,26 +28,32 @@ TurnosMed/
 
 ## Ejecución Local con Docker Compose
 
-No requiere instalar Python ni Node.js localmente en Windows; solo **Docker Desktop**.
+No requiere instalar Python ni Node.js localmente; solo **Docker Desktop** (en ejecución / *Engine running*) y los puertos `5173`, `8000`, `5432`, `9000` y `9001` disponibles.
 
 1. Copiá la plantilla de entorno (sin commitear `.env`):
-   ```powershell
-   Copy-Item .env.example .env
-   ```
-2. Levantá todos los servicios (`PostgreSQL`, `MinIO` + buckets privados, `FastAPI` y `Vite`):
-   ```powershell
+   - **Windows (PowerShell):**
+     ```powershell
+     Copy-Item .env.example .env
+     ```
+   - **macOS / Linux / Git Bash:**
+     ```bash
+     cp .env.example .env
+     ```
+2. Levantá todos los servicios (`PostgreSQL`, `MinIO`, `FastAPI` y `Vite`):
+   ```bash
    docker compose up --build
    ```
+   *(En Windows PowerShell también podés usar `.\scripts\dev-up.ps1`, que crea `.env` automáticamente si no existe, y `.\scripts\dev-down.ps1` para apagarlo.)*
 3. Verificá los accesos locales:
    - **Frontend (Vite):** http://localhost:5173
    - **Backend Swagger UI (OpenAPI):** http://localhost:8000/docs
    - **Backend ReDoc:** http://localhost:8000/redoc
    - **Health Check:** http://localhost:8000/api/health
    - **Métricas Técnicas:** http://localhost:8000/api/metrics
-   - **Consola MinIO (S3 local):** http://localhost:9001
+   - **Consola MinIO (S3 local):** http://localhost:9001 (ingresá con `S3_ACCESS_KEY_ID` y `S3_SECRET_ACCESS_KEY` de tu `.env`, o `turnosmed_minio` / `turnosmed_minio_pwd` si ejecutás sin `.env`).
 
 4. Ejecutar pruebas automatizadas del backend dentro de Docker:
-   ```powershell
+   ```bash
    docker compose exec backend pytest
    ```
 
