@@ -28,12 +28,17 @@ class Settings(BaseSettings):
         default="postgresql+psycopg://turnosmed:turnosmed_dev_pwd@postgres:5432/turnosmed"
     )
 
-    # Security & Cryptography (RF-08 / H-02)
+    # Security & Cryptography (RF-08 / H-02 / OWASP API4)
     jwt_secret_key: str = Field(default="CHANGE_ME_LOCAL_ONLY_JWT_SECRET")
     jwt_algorithm: str = "HS256"
     app_master_key: str = Field(default="CHANGE_ME_LOCAL_ONLY_APP_MASTER_KEY")
     session_timeout_minutes: int = 30
     session_warning_minutes: int = 28
+    password_history_size: int = 5
+    rate_limit_enabled: bool = True
+    rate_limit_ip_per_minute: int = 120
+    rate_limit_user_per_minute: int = 180
+    rate_limit_auth_per_minute: int = 20
 
     # Object Storage (MinIO local / Supabase Storage S3 prod)
     s3_endpoint_url: str = "http://minio:9000"
@@ -87,6 +92,19 @@ class Settings(BaseSettings):
         if self.llm_provider == "ollama":
             return self.ollama_model
         return self.groq_model
+
+    def validate_production_secrets(self) -> None:
+        """Fail fast in production if critical secrets use placeholders or are too short (OWASP API3)."""
+        if self.app_env != "production":
+            return
+        for name, value in (
+            ("JWT_SECRET_KEY", self.jwt_secret_key),
+            ("APP_MASTER_KEY", self.app_master_key),
+        ):
+            if not value or value.startswith("CHANGE_ME") or len(value) < 32:
+                raise RuntimeError(
+                    f"OWASP API3: {name} debe configurarse con un secreto fuerte (>= 32 chars) en producción."
+                )
 
 
 @lru_cache

@@ -13,8 +13,6 @@ from datetime import date, datetime, time, timedelta, timezone
 from typing import Any
 from uuid import UUID
 
-from argon2 import PasswordHasher
-import pyotp
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -34,14 +32,13 @@ from app.domains.scheduling_whatsapp.models import (
     SesionWhatsAppHandoff,
     Turno,
 )
+from app.domains.security_admin.crypto import encrypt_totp_secret, generate_totp_secret, hash_password
 from app.domains.security_admin.models import (
     AuditoriaAccesoHCE,
     ParametroYBackup,
     UsuarioInterno,
     UsuarioPasswordHistorial,
 )
-
-_ph = PasswordHasher()
 
 # Deterministic UUIDs so seed execution is 100% idempotent across runs and tests.
 ADMIN_ID = UUID("10000000-0000-0000-0000-000000000001")
@@ -141,7 +138,7 @@ def _seed_users(db: Session) -> dict[str, int]:
     for spec in users_spec:
         existing = db.scalar(select(UsuarioInterno).where(UsuarioInterno.email == spec["email"]))
         if existing is None:
-            pwd_hash = _ph.hash(DEFAULT_SEED_PASSWORD)
+            pwd_hash = hash_password(DEFAULT_SEED_PASSWORD)
             user = UsuarioInterno(
                 id_usuario=spec["id_usuario"],
                 email=spec["email"],
@@ -150,7 +147,7 @@ def _seed_users(db: Session) -> dict[str, int]:
                 rol=spec["rol"],
                 numero_matricula=spec["numero_matricula"],
                 permiso_hce_especial=spec["permiso_hce_especial"],
-                secret_2fa=pyotp.random_base32(),
+                secret_2fa=encrypt_totp_secret(generate_totp_secret()),
                 activo=True,
             )
             db.add(user)
