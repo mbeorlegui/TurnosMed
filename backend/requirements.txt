@@ -1,0 +1,29 @@
+# Core Web Framework & OpenAPI/Swagger
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+pydantic==2.10.4
+pydantic-settings==2.7.1
+python-multipart==0.0.20
+
+# Database & Migrations (PostgreSQL)
+sqlalchemy==2.0.36
+alembic==1.14.0
+psycopg[binary]==3.2.3
+
+# Object Storage (S3 / MinIO)
+boto3==1.35.90
+
+# Security, 2FA, Password Hashing & Encrypted Backups (RF-08 / H-02)
+pyotp==2.9.0
+cryptography==44.0.0
+PyJWT==2.10.1
+argon2-cffi==23.1.0
+
+# LLM Integration (Groq + Ollama via OpenAI-compatible SDK) & HTTP Client
+openai==1.59.3
+httpx==0.28.1
+
+# Testing & Quality (CI/CD + Local Docker)
+pytest==8.3.4
+pytest-cov==6.0.0
+ruff==0.8.6
