@@ -30,22 +30,35 @@ def create_s3_client(settings: Settings | None = None, *, public: bool = False) 
     )
 
 
-def ensure_private_buckets(settings: Settings | None = None) -> dict[str, str]:
-    """Ensure private S3/MinIO buckets exist (used in local/dev startup)."""
+def ensure_private_buckets(
+    settings: Settings | None = None,
+    *,
+    max_attempts: int = 8,
+    retry_delay_seconds: float = 1.0,
+) -> dict[str, str]:
+    """Ensure private S3/MinIO buckets exist (with startup retry for cold containers)."""
     cfg = settings or get_settings()
-    results: dict[str, str] = {}
-    try:
-        client = create_s3_client(cfg, public=False)
-        for bucket_name in (cfg.s3_bucket_attachments, cfg.s3_bucket_backups):
-            try:
-                client.head_bucket(Bucket=bucket_name)
-                results[bucket_name] = "exists"
-            except ClientError:
-                client.create_bucket(Bucket=bucket_name)
-                results[bucket_name] = "created"
-    except (BotoCoreError, Exception) as exc:
-        results["_error"] = type(exc).__name__
-    return results
+    attempts = max(1, max_attempts)
+    last_error = "UnknownError"
+
+    for attempt in range(1, attempts + 1):
+        results: dict[str, str] = {}
+        try:
+            client = create_s3_client(cfg, public=False)
+            for bucket_name in (cfg.s3_bucket_attachments, cfg.s3_bucket_backups):
+                try:
+                    client.head_bucket(Bucket=bucket_name)
+                    results[bucket_name] = "exists"
+                except ClientError:
+                    client.create_bucket(Bucket=bucket_name)
+                    results[bucket_name] = "created"
+            return results
+        except (BotoCoreError, Exception) as exc:
+            last_error = type(exc).__name__
+            if attempt < attempts and retry_delay_seconds > 0:
+                time.sleep(retry_delay_seconds)
+
+    return {"_error": last_error}
 
 
 def check_storage_health(settings: Settings | None = None) -> dict[str, Any]:
