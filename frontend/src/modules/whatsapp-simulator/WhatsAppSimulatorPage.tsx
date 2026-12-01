@@ -16,20 +16,77 @@ import {
 
 import { useTheme } from "../../context/ThemeContext";
 import { apiWhatsAppGetSession, apiWhatsAppSendMessage } from "../../lib/api";
+import { formatTimeAR } from "../../lib/format";
 import type { ChatMessageEntry, WhatsAppOrchestratorResponse } from "../../types/api";
 
 const QUICK_SCENARIOS = [
   "Hola",
-  "30111222 María López",
+  "28451990 María López",
   "Quiero sacar un turno",
   "Tengo fiebre y dolor fuerte en el pecho",
   "Quiero hablar con recepción",
 ];
 
+interface ArchivedChatBlock {
+  resetAt: string;
+  patientName: string | null;
+  messages: ChatMessageEntry[];
+}
+
+function normalizeMessage(entry: ChatMessageEntry | string): ChatMessageEntry {
+  if (typeof entry === "string") {
+    return { sender: "paciente", text: entry };
+  }
+  return entry;
+}
+
+function renderMessageBubble(
+  m: ChatMessageEntry,
+  idx: string | number,
+  patientDisplayName: string | null
+) {
+  const rawSender = (m.sender ?? m.role ?? "").trim();
+  const lower = rawSender.toLowerCase();
+  const isPatient = lower === "paciente" || lower === "patient" || lower === "user";
+  const isReception = lower.startsWith("recepcion") || lower === "reception";
+  const receptionAuthor = rawSender.includes(":")
+    ? rawSender.split(":").slice(1).join(":").trim()
+    : "";
+  const senderLabel = isPatient
+    ? patientDisplayName
+      ? `${patientDisplayName} (Paciente)`
+      : "Vos (Paciente)"
+    : isReception
+      ? receptionAuthor
+        ? `Recepción · ${receptionAuthor}`
+        : "Recepción Humana"
+      : "Asistente de Turnos";
+
+  return (
+    <div key={idx} className={`flex flex-col ${isPatient ? "items-end" : "items-start"}`}>
+      <div
+        className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm whitespace-pre-wrap break-words ${
+          isPatient
+            ? "bg-clinical-teal text-white dark:bg-teal-700"
+            : isReception
+              ? "border border-indigo-200 bg-indigo-50 text-indigo-950 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-100"
+              : "border border-clinical-border bg-slate-50 text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+        }`}
+      >
+        <div className="mb-0.5 text-[10px] font-semibold uppercase opacity-80">
+          {senderLabel}
+        </div>
+        {m.text}
+      </div>
+    </div>
+  );
+}
+
 export function WhatsAppSimulatorPage() {
   const { isDark, toggleTheme } = useTheme();
   const [phone, setPhone] = useState("+5491155550101");
   const [input, setInput] = useState("");
+  const [archivedBlocks, setArchivedBlocks] = useState<ArchivedChatBlock[]>([]);
   const [messages, setMessages] = useState<ChatMessageEntry[]>([]);
   const [patientDisplayName, setPatientDisplayName] = useState<string | null>(null);
   const [lastMeta, setLastMeta] = useState<WhatsAppOrchestratorResponse | null>(null);
@@ -46,7 +103,8 @@ export function WhatsAppSimulatorPage() {
       const session = await apiWhatsAppGetSession(phone.trim());
       setPatientDisplayName(session?.paciente_nombre ?? null);
       if (session?.resumen_contexto?.mensajes) {
-        setMessages(session.resumen_contexto.mensajes);
+        const rawList = session.resumen_contexto.mensajes as Array<ChatMessageEntry | string>;
+        setMessages(rawList.map(normalizeMessage));
       } else {
         setMessages([]);
       }
@@ -63,7 +121,7 @@ export function WhatsAppSimulatorPage() {
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView?.({ behavior: "smooth" });
-  }, [messages, sending]);
+  }, [archivedBlocks, messages, sending]);
 
   const sendText = async (text: string, resetSession = false) => {
     const trimmed = text.trim();
@@ -72,11 +130,24 @@ export function WhatsAppSimulatorPage() {
     setSending(true);
     setError(null);
     if (resetSession) {
+      if (messages.length > 0) {
+        const resetTime = formatTimeAR(new Date().toISOString());
+        setArchivedBlocks((prev) => [
+          ...prev,
+          {
+            resetAt: resetTime,
+            patientName: patientDisplayName,
+            messages,
+          },
+        ]);
+      }
+      setMessages([]);
       setPatientDisplayName(null);
     } else {
       setMessages((prev) => [...prev, { sender: "paciente", text: trimmed }]);
       setInput("");
     }
+
     try {
       const res = await apiWhatsAppSendMessage({
         telefono_whatsapp: phone.trim(),
@@ -92,7 +163,8 @@ export function WhatsAppSimulatorPage() {
         setPatientDisplayName(session.paciente_nombre);
       }
       if (session?.resumen_contexto?.mensajes) {
-        setMessages(session.resumen_contexto.mensajes);
+        const rawList = session.resumen_contexto.mensajes as Array<ChatMessageEntry | string>;
+        setMessages(rawList.map(normalizeMessage));
       } else {
         setMessages((prev) => [...prev, { sender: "bot", text: res.respuesta }]);
       }
@@ -108,11 +180,13 @@ export function WhatsAppSimulatorPage() {
     void sendText(input, false);
   };
 
+  const hasAnyMessages = archivedBlocks.length > 0 || messages.length > 0;
+
   return (
     <div className="flex min-h-screen flex-col bg-clinical-surface text-slate-900 dark:bg-slate-950 dark:text-slate-100">
       <header className="border-b border-slate-800 bg-clinical-navy text-white dark:bg-slate-900">
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-4 px-4 sm:px-6">
-          <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex min-w-0 items-center gap-2.5">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-clinical-teal text-xs font-bold text-white">
               TM
             </div>
@@ -229,9 +303,9 @@ export function WhatsAppSimulatorPage() {
             </div>
           )}
 
-          {/* Message Feed */}
-          <div className="flex-1 space-y-3 overflow-y-auto p-4 min-h-[380px] max-h-[500px]">
-            {messages.length === 0 ? (
+          {/* Message Feed with Reset Dividers */}
+          <div className="min-h-[380px] max-h-[540px] flex-1 space-y-3 overflow-y-auto p-4">
+            {!hasAnyMessages ? (
               <div className="flex h-full flex-col items-center justify-center py-12 text-center">
                 <MessageSquare className="h-8 w-8 text-slate-300 dark:text-slate-700" aria-hidden="true" />
                 <p className="mt-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
@@ -242,43 +316,34 @@ export function WhatsAppSimulatorPage() {
                 </p>
               </div>
             ) : (
-              messages.map((m, idx) => {
-                const rawSender = (m.sender ?? m.role ?? "").trim();
-                const lower = rawSender.toLowerCase();
-                const isPatient = lower === "paciente" || lower === "patient" || lower === "user";
-                const isReception = lower.startsWith("recepcion") || lower === "reception";
-                const receptionAuthor = rawSender.includes(":")
-                  ? rawSender.split(":").slice(1).join(":").trim()
-                  : "";
-                const senderLabel = isPatient
-                  ? patientDisplayName
-                    ? `${patientDisplayName} (Paciente)`
-                    : "Vos (Paciente)"
-                  : isReception
-                    ? receptionAuthor
-                      ? `Recepción · ${receptionAuthor}`
-                      : "Recepción Humana"
-                    : "Asistente de Turnos";
-
-                return (
-                  <div key={idx} className={`flex flex-col ${isPatient ? "items-end" : "items-start"}`}>
+              <>
+                {archivedBlocks.map((block, bIdx) => (
+                  <div key={`arch-${bIdx}`} className="space-y-3">
+                    {block.messages.map((m, mIdx) =>
+                      renderMessageBubble(m, `arch-${bIdx}-${mIdx}`, block.patientName)
+                    )}
                     <div
-                      className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm whitespace-pre-wrap ${
-                        isPatient
-                          ? "bg-clinical-teal text-white dark:bg-teal-700"
-                          : isReception
-                            ? "border border-indigo-200 bg-indigo-50 text-indigo-950 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-100"
-                            : "border border-clinical-border bg-slate-50 text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                      }`}
+                      role="separator"
+                      aria-label={`Conversación reiniciada a las ${block.resetAt}`}
+                      className="flex items-center gap-3 py-2"
                     >
-                      <div className="mb-0.5 text-[10px] font-semibold uppercase opacity-80">
-                        {senderLabel}
-                      </div>
-                      {m.text}
+                      <div className="h-px flex-1 bg-slate-200 dark:bg-slate-700" />
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-clinical-border bg-slate-100 px-3 py-0.5 text-[11px] font-semibold tabular-nums text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                        <RotateCcw
+                          className="h-3 w-3 text-clinical-teal dark:text-teal-400"
+                          aria-hidden="true"
+                        />
+                        Conversación reiniciada · {block.resetAt}
+                      </span>
+                      <div className="h-px flex-1 bg-slate-200 dark:bg-slate-700" />
                     </div>
                   </div>
-                );
-              })
+                ))}
+
+                {messages.map((m, idx) =>
+                  renderMessageBubble(m, `cur-${idx}`, patientDisplayName)
+                )}
+              </>
             )}
 
             {sending && (
@@ -346,7 +411,10 @@ export function WhatsAppSimulatorPage() {
                 id="wa-phone"
                 type="tel"
                 value={phone}
-                onChange={(e) => setPhone(e.target.value)}
+                onChange={(e) => {
+                  setArchivedBlocks([]);
+                  setPhone(e.target.value);
+                }}
                 className="mt-1 w-full rounded-md border border-clinical-border bg-white px-3 py-2 font-mono text-xs tabular-nums dark:border-slate-700 dark:bg-slate-950"
               />
             </div>

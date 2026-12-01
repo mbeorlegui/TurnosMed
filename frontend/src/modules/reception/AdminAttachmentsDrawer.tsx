@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type ChangeEvent } from "react";
-import { AlertCircle, ExternalLink, FileText, Paperclip, Upload, X } from "lucide-react";
+import { createPortal } from "react-dom";
+import { AlertCircle, ExternalLink, FileText, Paperclip, ShieldCheck, Upload, X } from "lucide-react";
 
 import { useAuth } from "../../context/AuthContext";
 import {
@@ -90,15 +91,23 @@ export function AdminAttachmentsDrawer({
     }
   };
 
-  return (
+  const drawerContent = (
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="admin-att-title"
-      className="fixed inset-0 z-50 flex justify-end bg-slate-950/50"
+      className="fixed inset-0 z-50 flex justify-end"
     >
-      <div className="flex h-full w-full max-w-md flex-col border-l border-clinical-border bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex items-center justify-between border-b border-clinical-border px-5 py-4 dark:border-slate-800">
+      {/* Full-viewport dimmed backdrop (high contrast in both Light & Dark mode) */}
+      <div
+        onClick={onClose}
+        aria-hidden="true"
+        className="fixed inset-0 bg-black/70 backdrop-blur-[2px] transition-opacity"
+      />
+
+      {/* Full-height right slide-over panel spanning 100dvh from top edge to bottom edge */}
+      <aside className="relative z-10 flex h-dvh w-full max-w-md flex-col border-l border-slate-300 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900">
+        <div className="flex shrink-0 items-center justify-between border-b border-clinical-border bg-slate-50/80 px-5 py-4 dark:border-slate-800 dark:bg-slate-950/60">
           <div className="min-w-0">
             <h2
               id="admin-att-title"
@@ -114,13 +123,13 @@ export function AdminAttachmentsDrawer({
             type="button"
             onClick={onClose}
             aria-label="Cerrar panel de adjuntos"
-            className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="rounded-md p-1.5 text-slate-500 hover:bg-slate-200/70 dark:text-slate-300 dark:hover:bg-slate-800"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-5">
+        <div className="min-h-0 flex-1 overflow-y-auto p-5">
           {error && (
             <div
               role="alert"
@@ -131,8 +140,8 @@ export function AdminAttachmentsDrawer({
             </div>
           )}
 
-          <label className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-clinical-teal/50 bg-teal-50/50 px-4 py-3 text-sm font-medium text-clinical-teal transition hover:bg-teal-50 dark:border-teal-700 dark:bg-teal-950/30 dark:text-teal-300 dark:hover:bg-teal-950/60">
-            <Upload className="h-4 w-4" aria-hidden="true" />
+          <label className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-clinical-teal/60 bg-teal-50/60 px-4 py-3 text-sm font-medium text-clinical-teal transition hover:bg-teal-100/70 dark:border-teal-600 dark:bg-teal-950/40 dark:text-teal-300 dark:hover:bg-teal-950/70">
+            <Upload className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{uploading ? "Subiendo documento..." : "Subir orden o carnet (JPG, PNG, PDF ≤ 10 MB)"}</span>
             <input
               type="file"
@@ -147,7 +156,7 @@ export function AdminAttachmentsDrawer({
             {loading ? (
               <PanelSkeleton lines={3} />
             ) : docs.length === 0 ? (
-              <div className="rounded-lg border border-clinical-border bg-slate-50 p-6 text-center dark:border-slate-800 dark:bg-slate-950/50">
+              <div className="rounded-lg border border-clinical-border bg-slate-50 p-6 text-center dark:border-slate-800 dark:bg-slate-950/60">
                 <Paperclip className="mx-auto h-6 w-6 text-slate-400" aria-hidden="true" />
                 <p className="mt-2 text-sm font-medium text-slate-700 dark:text-slate-200">
                   Sin adjuntos administrativos
@@ -163,7 +172,7 @@ export function AdminAttachmentsDrawer({
                     key={doc.id_documento}
                     className="flex items-center justify-between gap-3 rounded-lg border border-clinical-border p-3 dark:border-slate-800"
                   >
-                    <div className="flex items-start gap-2.5 min-w-0">
+                    <div className="flex min-w-0 items-start gap-2.5">
                       <FileText className="mt-0.5 h-4 w-4 shrink-0 text-clinical-teal dark:text-teal-400" aria-hidden="true" />
                       <div className="min-w-0">
                         <div className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
@@ -190,7 +199,24 @@ export function AdminAttachmentsDrawer({
             )}
           </div>
         </div>
-      </div>
+
+        {/* Pinned bottom footer anchoring full-screen height visually */}
+        <div className="flex shrink-0 items-center justify-between gap-3 border-t border-clinical-border bg-slate-50 px-5 py-3.5 dark:border-slate-800 dark:bg-slate-950/80">
+          <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+            <ShieldCheck className="h-3.5 w-3.5 text-clinical-teal dark:text-teal-400" aria-hidden="true" />
+            Enlaces firmados temporales (5 min)
+          </span>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-md border border-clinical-border bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+          >
+            Cerrar
+          </button>
+        </div>
+      </aside>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(drawerContent, document.body) : drawerContent;
 }

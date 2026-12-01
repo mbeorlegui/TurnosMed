@@ -382,6 +382,12 @@ describe("TurnosMed Frontend Phase 8 (RBAC, 2FA, HCE Banner, Portal TTL & Dark M
       expect(screen.getByText(/María López \(Paciente\)/i)).toBeInTheDocument();
       expect(screen.getByText(/^Asistente de Turnos$/i)).toBeInTheDocument();
     });
+
+    fireEvent.click(screen.getByRole("button", { name: /^Reiniciar$/i }));
+    await waitFor(() => {
+      expect(screen.getByRole("separator")).toBeInTheDocument();
+      expect(screen.getByText(/Conversación reiniciada/i)).toBeInTheDocument();
+    });
   });
 
   it("displays 28-minute inactivity warning modal when server reports warning_active", async () => {
