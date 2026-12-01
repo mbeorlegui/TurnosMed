@@ -28,7 +28,12 @@ from app.domains.security_admin.dependencies import (
     HCEWriteUser,
     OperationalAgendaUser,
 )
-from app.domains.security_admin.models import AuditoriaAccesoHCE, ParametroYBackup, UsuarioInterno
+from app.domains.security_admin.models import (
+    AuditoriaAccesoHCE,
+    ParametroYBackup,
+    UsuarioInterno,
+    UsuarioPasswordHistorial,
+)
 from app.main import create_app
 
 
@@ -299,7 +304,7 @@ def test_password_expiration_and_history_reuse_block() -> None:
         assert reuse.status_code == 400
 
         # Valid new password succeeds and returns active access_token
-        new_pwd = "NuevaClaveSegura!2026"
+        new_pwd = f"NuevaClave!{uuid4().hex[:6]}A9"
         ok = client.post(
             "/api/v1/auth/change-password",
             json={
@@ -308,16 +313,19 @@ def test_password_expiration_and_history_reuse_block() -> None:
                 "password_change_token": pwd_token,
             },
         )
-        assert ok.status_code == 200
+        assert ok.status_code == 200, ok.text
         assert ok.json()["status"] == "AUTHENTICATED"
         assert ok.json()["access_token"]
     finally:
-        # Restore seeded password and timestamp so other tests remain clean
+        # Restore seeded password, timestamp, and clean up test history rows
         with SessionLocal() as db:
             doc = db.get(UsuarioInterno, MEDICO_PAZ_ID)
             if doc is not None:
-                doc.hash_password = hash_password(DEFAULT_SEED_PASSWORD)
+                restored_hash = hash_password(DEFAULT_SEED_PASSWORD)
+                doc.hash_password = restored_hash
                 doc.fecha_ultimo_cambio_pwd = datetime.now(timezone.utc)
+                db.query(UsuarioPasswordHistorial).filter_by(id_usuario=MEDICO_PAZ_ID).delete()
+                db.add(UsuarioPasswordHistorial(id_usuario=MEDICO_PAZ_ID, hash_password=restored_hash))
                 db.commit()
 
 

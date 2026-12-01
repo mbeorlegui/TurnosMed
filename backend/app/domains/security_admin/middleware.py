@@ -24,6 +24,7 @@ ADMIN_FORBIDDEN_PREFIXES: tuple[str, ...] = (
     "/api/v1/clinical",
     "/api/v1/hce",
     "/api/v1/scheduling",
+    "/api/v1/public/appointments",
 )
 # Public architecture health probes remain exempt from auth/role segregation.
 STATUS_EXEMPT_PATHS: frozenset[str] = frozenset(
