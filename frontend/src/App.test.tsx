@@ -1,90 +1,417 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import App from "./App";
-import * as api from "./lib/api";
-import type { HealthResponse } from "./types/api";
+import { AppWithRouter } from "./App";
 
-const MOCK_HEALTH_OK: HealthResponse = {
-  service: "TurnosMed",
-  version: "0.1.0",
-  environment: "test",
-  status: "ok",
-  demo_mode: true,
-  llm_provider: "groq",
-  llm_model: "llama-3.3-70b-versatile",
-  timestamp: "2026-11-30T15:00:00Z",
-  domains: ["security_admin", "scheduling_whatsapp", "clinical_hce"],
-  dependencies: {
-    postgresql: { status: "ok", latency_ms: 1.4 },
-    object_storage: {
-      status: "ok",
-      latency_ms: 2.1,
-      buckets: { attachments: "ok", backups: "ok" },
-    },
-  },
+const ADMIN_USER = {
+  id_usuario: "10000000-0000-0000-0000-000000000001",
+  email: "admin@turnosmed.local",
+  nombre_completo: "Admin Sistema TurnosMed",
+  rol: "ADMIN" as const,
+  numero_matricula: null,
+  permiso_hce_especial: false,
+  fecha_ultimo_cambio_pwd: "2026-12-01T10:00:00Z",
+  fecha_ultimo_2fa_exitoso: "2026-12-01",
+  activo: true,
 };
 
-describe("TurnosMed App startup & health diagnostics", () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
+const MEDICO_USER = {
+  id_usuario: "10000000-0000-0000-0000-000000000002",
+  email: "dr.gomez@turnosmed.local",
+  nombre_completo: "Dr. Martín Gómez",
+  rol: "MEDICO" as const,
+  numero_matricula: "MN-114520",
+  permiso_hce_especial: false,
+  fecha_ultimo_cambio_pwd: "2026-12-01T10:00:00Z",
+  fecha_ultimo_2fa_exitoso: "2026-12-01",
+  activo: true,
+};
+
+const RECEPCION_USER = {
+  id_usuario: "10000000-0000-0000-0000-000000000004",
+  email: "recepcion@turnosmed.local",
+  nombre_completo: "Ana Gómez (Recepción)",
+  rol: "RECEPCIONISTA" as const,
+  numero_matricula: null,
+  permiso_hce_especial: false,
+  fecha_ultimo_cambio_pwd: "2026-12-01T10:00:00Z",
+  fecha_ultimo_2fa_exitoso: "2026-12-01",
+  activo: true,
+};
+
+function mockJson(data: unknown, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+describe("TurnosMed Frontend Phase 8 (RBAC, 2FA, HCE Banner, Portal TTL & Dark Mode)", () => {
+  beforeEach(() => {
     window.localStorage.clear();
+    window.sessionStorage.clear();
     document.documentElement.classList.remove("dark");
   });
 
-  it("renders operational health status, dependencies, and modular domains", async () => {
-    vi.spyOn(api, "fetchHealth").mockResolvedValueOnce(MOCK_HEALTH_OK);
-
-    render(<App />);
-
-    expect(screen.getByText("TurnosMed")).toBeInTheDocument();
-
-    await waitFor(() => {
-      expect(screen.getAllByText("Operativo").length).toBeGreaterThanOrEqual(3);
-    });
-
-    expect(screen.getByText("security_admin")).toBeInTheDocument();
-    expect(screen.getByText("scheduling_whatsapp")).toBeInTheDocument();
-    expect(screen.getByText("clinical_hce")).toBeInTheDocument();
-    expect(screen.getByText(/adjuntos: ok/i)).toBeInTheDocument();
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
-  it("displays accessible error alert when backend is unreachable and retries on click", async () => {
-    const spy = vi
-      .spyOn(api, "fetchHealth")
-      .mockRejectedValueOnce(new Error("Fallo de red simulado"))
-      .mockResolvedValueOnce(MOCK_HEALTH_OK);
-
-    render(<App />);
-
-    const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("Backend inaccesible");
-    expect(alert).toHaveTextContent("Fallo de red simulado");
-
-    fireEvent.click(screen.getByRole("button", { name: /verificar estado/i }));
-
-    await waitFor(() => {
-      expect(screen.getByText("security_admin")).toBeInTheDocument();
+  it("persists dark mode toggle and renders login with 2FA flow", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/auth/login")) {
+        return mockJson({
+          status: "2FA_REQUIRED",
+          message: "Verificación 2FA diaria obligatoria.",
+          access_token: null,
+          token_type: "bearer",
+          challenge_token: "chal-token-1234567890",
+          password_change_token: null,
+          user: ADMIN_USER,
+          timeout_inactividad_min: 30,
+          warning_inactividad_min: 28,
+          demo_totp_code: "654321",
+          demo_otpauth_uri: null,
+        });
+      }
+      return mockJson({});
     });
-    expect(spy).toHaveBeenCalledTimes(2);
-  });
 
-  it("toggles dark mode and persists theme preference in localStorage", async () => {
-    vi.spyOn(api, "fetchHealth").mockResolvedValueOnce(MOCK_HEALTH_OK);
+    render(<AppWithRouter initialEntries={["/login"]} />);
 
-    render(<App />);
+    expect(screen.getByText(/Acceso al Personal del Consultorio/i)).toBeInTheDocument();
 
-    const toggleBtn = screen.getByRole("button", { name: /cambiar a modo nocturno/i });
-    expect(toggleBtn).toHaveAttribute("aria-pressed", "false");
-    expect(document.documentElement.classList.contains("dark")).toBe(false);
-
-    fireEvent.click(toggleBtn);
-
+    const themeBtn = screen.getByRole("button", { name: /Cambiar a modo nocturno/i });
+    fireEvent.click(themeBtn);
     expect(document.documentElement.classList.contains("dark")).toBe(true);
     expect(window.localStorage.getItem("turnosmed-theme")).toBe("dark");
-    expect(screen.getByRole("button", { name: /cambiar a modo claro/i })).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
+
+    fireEvent.change(screen.getByLabelText(/Correo electrónico/i), {
+      target: { value: "admin@turnosmed.local" },
+    });
+    fireEvent.change(screen.getByLabelText(/Contraseña/i), {
+      target: { value: "TurnosMed!2026" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^Ingresar$/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("heading", { name: /Verificación 2FA Diaria Obligatoria/i })
+      ).toBeInTheDocument();
+      expect(screen.getByText("654321")).toBeInTheDocument();
+    });
+  });
+
+  it("enforces strict ADMIN technical sidebar with zero patient/agenda/handoff entries (CA-03)", async () => {
+    window.sessionStorage.setItem("turnosmed-access-token", "tok-admin");
+    window.sessionStorage.setItem("turnosmed-user", JSON.stringify(ADMIN_USER));
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/auth/me")) return mockJson(ADMIN_USER);
+      if (url.endsWith("/api/v1/auth/session-status")) {
+        return mockJson({
+          authenticated: true,
+          idle_seconds: 10,
+          remaining_seconds: 1790,
+          timeout_minutes: 30,
+          warning_minutes: 28,
+          warning_active: false,
+          ultima_actividad: new Date().toISOString(),
+        });
+      }
+      if (url.endsWith("/api/v1/admin/users")) return mockJson([ADMIN_USER, MEDICO_USER]);
+      if (url.endsWith("/api/v1/admin/specialties")) return mockJson([]);
+      if (url.endsWith("/api/v1/admin/schedules")) return mockJson([]);
+      return mockJson([]);
+    });
+
+    render(<AppWithRouter initialEntries={["/admin/usuarios"]} />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Configuración Bot (LLM / Reglas)")).toBeInTheDocument();
+      expect(screen.getByText("Reglas y Seguridad / Backups")).toBeInTheDocument();
+      expect(screen.getByText("Auditoría (Sin Pacientes)")).toBeInTheDocument();
+    });
+
+    // CA-03: ADMIN sidebar must NOT render patient/agenda/handoff links
+    expect(screen.queryByText("+ Agregar Paciente")).not.toBeInTheDocument();
+    expect(screen.queryByText("Derivaciones WhatsApp")).not.toBeInTheDocument();
+    expect(screen.queryByText("Padrón de Pacientes")).not.toBeInTheDocument();
+  });
+
+  it("renders persistent Medical HCE sidebar (without WA Handoff) and fixed GRAVE_ANAFILAXIA allergy banner", async () => {
+    window.sessionStorage.setItem("turnosmed-access-token", "tok-doc");
+    window.sessionStorage.setItem("turnosmed-user", JSON.stringify(MEDICO_USER));
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/auth/me")) return mockJson(MEDICO_USER);
+      if (url.endsWith("/api/v1/auth/session-status")) {
+        return mockJson({
+          authenticated: true,
+          idle_seconds: 5,
+          remaining_seconds: 1795,
+          timeout_minutes: 30,
+          warning_minutes: 28,
+          warning_active: false,
+          ultima_actividad: new Date().toISOString(),
+        });
+      }
+      if (url.includes("/api/v1/clinical/patients/p1/hce")) {
+        return mockJson({
+          solo_lectura: false,
+          paciente: {
+            id_paciente: "p1",
+            dni: "30111222",
+            nombre_completo: "María López",
+            obra_social_prepaga: "OSDE",
+            nro_afiliado: "45-123",
+          },
+          tiene_alergia_grave: true,
+          banner_alergias: [
+            {
+              id_alergia: "a1",
+              id_paciente: "p1",
+              alergeno: "Penicilina",
+              tipo_alergia: "MEDICAMENTO",
+              severidad: "GRAVE_ANAFILAXIA",
+              reaccion_observada: "Shock anafiláctico",
+              fecha_registro: "2026-12-01T10:00:00Z",
+              id_profesional_registra: MEDICO_USER.id_usuario,
+              profesional_registra_nombre: MEDICO_USER.nombre_completo,
+              activo: true,
+              id_profesional_desactiva: null,
+              fecha_desactivacion: null,
+              updated_at: "2026-12-01T10:00:00Z",
+            },
+          ],
+          alergias: [],
+          antecedentes: [],
+          medicacion_habitual: [],
+          borradores_pendientes: [],
+          evoluciones: [],
+          adjuntos_clinicos: [],
+        });
+      }
+      return mockJson([]);
+    });
+
+    render(<AppWithRouter initialEntries={["/medico/hce/p1"]} />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/ALERGIA GRAVE:/i)).toBeInTheDocument();
+      expect(screen.getByText(/PENICILINA \(Anafilaxia\)/i)).toBeInTheDocument();
+      expect(screen.getByText("Mi Agenda y Sala de Espera")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Cerrar Inmutable/i })).toBeInTheDocument();
+    });
+
+    // Doctor sidebar must NOT include Derivaciones WhatsApp (Design.md §9.2)
+    expect(screen.queryByText("Derivaciones WhatsApp")).not.toBeInTheDocument();
+  });
+
+  it("blocks RECEPCIONISTA without permiso_hce_especial from accessing HCE route (CA-03)", async () => {
+    window.sessionStorage.setItem("turnosmed-access-token", "tok-rec");
+    window.sessionStorage.setItem("turnosmed-user", JSON.stringify(RECEPCION_USER));
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/auth/me")) return mockJson(RECEPCION_USER);
+      if (url.endsWith("/api/v1/auth/session-status")) {
+        return mockJson({
+          authenticated: true,
+          idle_seconds: 5,
+          remaining_seconds: 1795,
+          timeout_minutes: 30,
+          warning_minutes: 28,
+          warning_active: false,
+          ultima_actividad: new Date().toISOString(),
+        });
+      }
+      if (url.includes("/api/v1/handoff/tickets")) return mockJson([]);
+      return mockJson([]);
+    });
+
+    render(<AppWithRouter initialEntries={["/recepcion/hce/p1"]} />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Acceso Restringido por Segregación de Roles/i)).toBeInTheDocument();
+      expect(screen.getByText("Derivaciones WhatsApp")).toBeInTheDocument();
+    });
+  });
+
+  it("renders Public 5-step Booking Portal with TTL 05:00 hold and Omitir attachment step", async () => {
+    const slotStart = new Date(Date.now() + 72 * 3600 * 1000).toISOString();
+    const expiresAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/public/specialties")) {
+        return mockJson([{ id_especialidad: "esp1", nombre: "Cardiología", descripcion: null, activa: true }]);
+      }
+      if (url.includes("/api/v1/public/professionals")) {
+        return mockJson([
+          {
+            id_usuario: "doc1",
+            nombre_completo: "Dr. Martín Gómez",
+            numero_matricula: "MN-114520",
+            especialidades: [{ id_especialidad: "esp1", nombre: "Cardiología", descripcion: null, activa: true }],
+          },
+        ]);
+      }
+      if (url.includes("/api/v1/public/availability")) {
+        return mockJson([
+          {
+            id_profesional: "doc1",
+            profesional_nombre: "Dr. Martín Gómez",
+            id_especialidad: "esp1",
+            especialidad: "Cardiología",
+            fecha_hora_inicio: slotStart,
+            duracion_minutos: 30,
+          },
+        ]);
+      }
+      if (url.endsWith("/api/v1/public/appointments/hold")) {
+        return mockJson(
+          {
+            id_turno: "t1",
+            id_paciente: "p1",
+            paciente_dni: "30111222",
+            paciente_nombre: "María López",
+            id_profesional: "doc1",
+            profesional_nombre: "Dr. Martín Gómez",
+            id_especialidad: "esp1",
+            especialidad_nombre: "Cardiología",
+            fecha_hora_inicio: slotStart,
+            duracion_minutos: 30,
+            es_sobreturno: false,
+            canal_origen: "WEB",
+            estado: "SOLICITADO",
+            hora_llegada_sala: null,
+            bloqueo_expira_en: expiresAt,
+            observaciones: null,
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          },
+          201
+        );
+      }
+      return mockJson([]);
+    });
+
+    render(<AppWithRouter initialEntries={["/reservar"]} />);
+
+    fireEvent.change(screen.getByLabelText(/DNI/i), { target: { value: "30111222" } });
+    fireEvent.change(screen.getByLabelText(/Nombre y Apellido/i), { target: { value: "María López" } });
+    fireEvent.change(screen.getByLabelText(/Teléfono WhatsApp/i), { target: { value: "+5491155550101" } });
+    fireEvent.click(screen.getByRole("button", { name: /Continuar/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /Ver Horarios Disponibles/i })).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Ver Horarios Disponibles/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Dr\. Martín Gómez/i)).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByText(/Dr\. Martín Gómez/i));
+
+    await waitFor(() => {
+      expect(screen.getByText(/^TTL 0[45]:\d{2}$/i)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Omitir y Confirmar Turno/i })).toBeInTheDocument();
+    });
+  });
+
+  it("renders WhatsApp Hybrid Simulator and surfaces RN-04 clinical guardrail badge", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/api/v1/whatsapp/simulator/session")) {
+        return mockJson({
+          id_sesion: "s1",
+          id_paciente: null,
+          paciente_dni: null,
+          paciente_nombre: null,
+          telefono_whatsapp: "+5491155550101",
+          modo_actual: "HANDOFF_RECEPCION",
+          estado_ticket: "ABIERTO",
+          es_alerta_cancelacion_tardia: false,
+          id_recepcionista_asignado: null,
+          recepcionista_nombre: null,
+          resumen_contexto: {
+            mensajes: [
+              { role: "patient", text: "Tengo fiebre y dolor fuerte en el pecho" },
+              {
+                role: "bot",
+                text: "Por seguridad clínica no puedo evaluar síntomas; te derivo con Recepción.",
+              },
+            ],
+          },
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        });
+      }
+      if (url.endsWith("/api/v1/whatsapp/simulator/message")) {
+        return mockJson({
+          id_sesion: "s1",
+          telefono_whatsapp: "+5491155550101",
+          modo_operacion: "HIBRIDO",
+          motor_configurado: "LLM",
+          modo_actual: "HANDOFF_RECEPCION",
+          estado_ticket: "ABIERTO",
+          paciente_identificado: false,
+          paciente_nombre: null,
+          respuesta: "Por seguridad clínica no puedo evaluar síntomas; te derivo con Recepción.",
+          quick_options: [],
+          handoff_triggered: true,
+          guardrail_triggered: true,
+          fallback_triggered: false,
+          llm_usage: { total_tokens: 42, latency_ms: 180 },
+        });
+      }
+      return mockJson(null);
+    });
+
+    render(<AppWithRouter initialEntries={["/whatsapp-sim"]} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /Tengo fiebre y dolor fuerte en el pecho/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Guardarraíl RN-04 Activado/i)).toBeInTheDocument();
+      expect(screen.getByText(/Motor: LLM/i)).toBeInTheDocument();
+    });
+  });
+
+  it("displays 28-minute inactivity warning modal when server reports warning_active", async () => {
+    window.sessionStorage.setItem("turnosmed-access-token", "tok-doc");
+    window.sessionStorage.setItem("turnosmed-user", JSON.stringify(MEDICO_USER));
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/auth/me")) return mockJson(MEDICO_USER);
+      if (url.endsWith("/api/v1/auth/session-status")) {
+        return mockJson({
+          authenticated: true,
+          idle_seconds: 1690,
+          remaining_seconds: 110,
+          timeout_minutes: 30,
+          warning_minutes: 28,
+          warning_active: true,
+          ultima_actividad: new Date().toISOString(),
+        });
+      }
+      if (url.includes("/api/v1/waiting-room")) {
+        return mockJson({ fecha: "2026-12-01", en_sala_de_espera: [], en_atencion: [] });
+      }
+      return mockJson([]);
+    });
+
+    render(<AppWithRouter initialEntries={["/medico/agenda"]} />);
+
+    await waitFor(() => {
+      expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+      expect(screen.getByText(/Tu sesión expirará en/i)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Continuar sesión/i })).toBeInTheDocument();
+    });
   });
 });
