@@ -170,3 +170,107 @@ class AdminTelemetryResponse(BaseModel):
     metrics: dict[str, Any]
     recent_events: list[dict[str, Any]]
     privacy_notice: str
+
+
+# --- Backups Cifrados .tmbak y Doble Modo de Restauración (Fase 7 — RF-08, H-02, H-04) ---
+
+
+class RecoveryKeyStatusResponse(BaseModel):
+    initialized: bool
+    fingerprint: str | None = None
+    emitted_at: datetime | None = None
+    auto_backup_password_configured: bool
+
+
+class RecoveryKeyInitRequest(BaseModel):
+    force_rotate: bool = False
+
+
+class RecoveryKeyInitResponse(BaseModel):
+    recovery_key: str
+    fingerprint: str
+    emitted_at: datetime
+    warning: str
+
+
+class ScheduledBackupPasswordRequest(BaseModel):
+    backup_password: str = Field(..., min_length=8, max_length=128)
+
+
+class ManualBackupRequest(BaseModel):
+    backup_password: str = Field(..., min_length=8, max_length=128)
+
+
+class BackupHistoryItemResponse(BaseModel):
+    id_backup: UUID
+    fecha_hora: datetime
+    tipo: Literal["AUTOMATICO", "MANUAL"]
+    ruta_boveda: str
+    hash_hmac: str
+    tamano_bytes: int
+    estado: Literal["COMPLETADO", "FALLIDO", "RESTAURADO"]
+    ejecutado_por: UUID | None = None
+
+    model_config = {"from_attributes": True}
+
+
+class BackupExecutionResponse(BaseModel):
+    id_backup: UUID
+    fecha_hora: datetime
+    tipo: Literal["AUTOMATICO", "MANUAL"]
+    ruta_boveda: str
+    hash_hmac: str
+    tamano_bytes: int
+    estado: Literal["COMPLETADO", "FALLIDO", "RESTAURADO"]
+    conteos_por_tabla: dict[str, int]
+    adjuntos_empaquetados: int
+
+
+class ScheduledBackupRunResponse(BaseModel):
+    executed: bool
+    reason: str
+    backup: BackupExecutionResponse | None = None
+    purged_by_retention: int
+
+
+class Mode1RestoreResponse(BaseModel):
+    backup_id: str
+    unwrapped_via: str
+    hmac_verified: bool
+    registros_restaurados_por_tabla: dict[str, int]
+    adjuntos_restaurados: int
+    detail: str
+
+
+class Mode2TableDiffResponse(BaseModel):
+    tabla: str
+    total_en_backup: int
+    faltantes_a_insertar: int
+    desactualizados_a_reparar: int
+    preservados_mas_recientes: int
+    omitidos_por_inmutabilidad_rn03: int
+
+
+class Mode2PreviewResponse(BaseModel):
+    backup_id: str
+    backup_created_at: str
+    hmac_verified: bool
+    unwrapped_via: str
+    tablas: list[Mode2TableDiffResponse]
+    total_faltantes_a_insertar: int
+    total_desactualizados_a_reparar: int
+    total_preservados_mas_recientes: int
+    adjuntos_faltantes_a_restaurar: int
+    privacy_notice: str
+
+
+class Mode2ApplyResponse(BaseModel):
+    backup_id: str
+    hmac_verified: bool
+    registros_insertados: int
+    registros_reparados: int
+    registros_preservados_mas_recientes: int
+    adjuntos_restaurados: int
+    tablas: list[Mode2TableDiffResponse]
+    detail: str
+

@@ -1,9 +1,21 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Query, Request, status
+from fastapi import APIRouter, File, Form, Query, Request, Response, UploadFile, status
 
 from app.core.telemetry import telemetry_store
+from app.domains.security_admin.backups import (
+    apply_mode2_differential,
+    configure_scheduled_backup_password,
+    create_encrypted_backup,
+    download_encrypted_backup_bytes,
+    get_recovery_key_status,
+    initialize_recovery_key,
+    list_backup_history,
+    preview_mode2_differential,
+    restore_mode1_from_scratch,
+    run_scheduled_backup,
+)
 from app.domains.security_admin.dependencies import (
     AdminUser,
     CurrentUser,
@@ -17,12 +29,23 @@ from app.domains.security_admin.schemas import (
     AdminTelemetryResponse,
     AuditEntryAdminResponse,
     AuthFlowResponse,
+    BackupExecutionResponse,
+    BackupHistoryItemResponse,
     ChangePasswordRequest,
     DomainStatusResponse,
     LoginRequest,
     LogoutResponse,
+    ManualBackupRequest,
+    Mode1RestoreResponse,
+    Mode2ApplyResponse,
+    Mode2PreviewResponse,
     ParametrosResponse,
     ParametrosUpdateRequest,
+    RecoveryKeyInitRequest,
+    RecoveryKeyInitResponse,
+    RecoveryKeyStatusResponse,
+    ScheduledBackupPasswordRequest,
+    ScheduledBackupRunResponse,
     SessionStatusResponse,
     UserCreateRequest,
     UserPublic,
@@ -231,4 +254,160 @@ def admin_telemetry(
         metrics=telemetry_store.snapshot_metrics(),
         recent_events=telemetry_store.recent_events(limit=limit),
         privacy_notice="Telemetría técnica sanitizada sin PII ni datos clínicos (Ley 25.326 / CA-03).",
+    )
+
+
+# --- Backups Cifrados .tmbak y Doble Modo de Restauración (Exclusivo ADMIN — RF-08, H-02, H-04) ---
+
+
+@router.get(
+    "/api/v1/admin/backups/recovery-key/status",
+    response_model=RecoveryKeyStatusResponse,
+    summary="Estado de inicialización de Recovery Key física (H-02) y clave de backup automático",
+)
+def admin_recovery_key_status(_: AdminUser, db: DbSession) -> RecoveryKeyStatusResponse:
+    return get_recovery_key_status(db)
+
+
+@router.post(
+    "/api/v1/admin/backups/recovery-key/initialize",
+    response_model=RecoveryKeyInitResponse,
+    summary="Emitir Clave Maestra de Recuperación física (H-02) para resguardo de dirección médica",
+)
+def admin_recovery_key_init(
+    payload: RecoveryKeyInitRequest, actor: AdminUser, db: DbSession
+) -> RecoveryKeyInitResponse:
+    return initialize_recovery_key(db, actor=actor, force_rotate=payload.force_rotate)
+
+
+@router.put(
+    "/api/v1/admin/backups/schedule-password",
+    response_model=RecoveryKeyStatusResponse,
+    summary="Configurar contraseña cifrada para backups automáticos programados",
+)
+def admin_set_schedule_backup_password(
+    payload: ScheduledBackupPasswordRequest, actor: AdminUser, db: DbSession
+) -> RecoveryKeyStatusResponse:
+    return configure_scheduled_backup_password(db, backup_password=payload.backup_password, actor=actor)
+
+
+@router.get(
+    "/api/v1/admin/backups",
+    response_model=list[BackupHistoryItemResponse],
+    summary="Listar historial de copias de seguridad cifradas (.tmbak)",
+)
+def admin_list_backups(
+    _: AdminUser,
+    db: DbSession,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> list[BackupHistoryItemResponse]:
+    return list_backup_history(db, limit=limit)
+
+
+@router.post(
+    "/api/v1/admin/backups/manual",
+    response_model=BackupExecutionResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Ejecutar copia de seguridad manual cifrada (.tmbak con AES-256-GCM + HMAC-SHA256)",
+)
+def admin_run_manual_backup(
+    payload: ManualBackupRequest, actor: AdminUser, db: DbSession
+) -> BackupExecutionResponse:
+    return create_encrypted_backup(db, backup_password=payload.backup_password, tipo="MANUAL", actor=actor)
+
+
+@router.post(
+    "/api/v1/admin/backups/scheduled/run",
+    response_model=ScheduledBackupRunResponse,
+    summary="Ejecutar backup automático programado y aplicar política de retención",
+)
+def admin_run_scheduled_backup(
+    actor: AdminUser,
+    db: DbSession,
+    force: Annotated[bool, Query()] = False,
+) -> ScheduledBackupRunResponse:
+    return run_scheduled_backup(db, actor=actor, force=force)
+
+
+@router.get(
+    "/api/v1/admin/backups/{backup_id}/download",
+    summary="Descargar paquete propietario cifrado .tmbak (ilegible fuera de TurnosMed; nunca texto plano)",
+)
+def admin_download_backup(backup_id: UUID, _: AdminUser, db: DbSession) -> Response:
+    data, filename = download_encrypted_backup_bytes(db, backup_id=backup_id)
+    return Response(
+        content=data,
+        media_type="application/octet-stream",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.post(
+    "/api/v1/admin/backups/restore/mode1",
+    response_model=Mode1RestoreResponse,
+    summary="Modo 1 — Restauración Completa desde Cero (Disaster Recovery / Servidor Nuevo con Recovery Key H-02)",
+)
+async def admin_restore_mode1(
+    actor: AdminUser,
+    db: DbSession,
+    backup_password: Annotated[str, Form(min_length=8, max_length=128)],
+    recovery_key: Annotated[str | None, Form()] = None,
+    backup_id: Annotated[UUID | None, Form()] = None,
+    file: Annotated[UploadFile | None, File()] = None,
+) -> Mode1RestoreResponse:
+    uploaded = await file.read() if file is not None else None
+    return restore_mode1_from_scratch(
+        db,
+        backup_password=backup_password,
+        recovery_key=recovery_key,
+        backup_id=backup_id,
+        uploaded_bytes=uploaded,
+        actor=actor,
+    )
+
+
+@router.post(
+    "/api/v1/admin/backups/restore/mode2/preview",
+    response_model=Mode2PreviewResponse,
+    summary="Modo 2 — Previsualización Diferencial por UUID y updated_at (solo métricas agregadas, sin PII — H-04)",
+)
+async def admin_restore_mode2_preview(
+    _: AdminUser,
+    db: DbSession,
+    backup_password: Annotated[str, Form(min_length=8, max_length=128)],
+    recovery_key: Annotated[str | None, Form()] = None,
+    backup_id: Annotated[UUID | None, Form()] = None,
+    file: Annotated[UploadFile | None, File()] = None,
+) -> Mode2PreviewResponse:
+    uploaded = await file.read() if file is not None else None
+    return preview_mode2_differential(
+        db,
+        backup_password=backup_password,
+        recovery_key=recovery_key,
+        backup_id=backup_id,
+        uploaded_bytes=uploaded,
+    )
+
+
+@router.post(
+    "/api/v1/admin/backups/restore/mode2/apply",
+    response_model=Mode2ApplyResponse,
+    summary="Modo 2 — Aplicar Actualización Diferencial (inserta faltantes sin pisar cambios recientes ni HCE RN-03 — H-04)",
+)
+async def admin_restore_mode2_apply(
+    actor: AdminUser,
+    db: DbSession,
+    backup_password: Annotated[str, Form(min_length=8, max_length=128)],
+    recovery_key: Annotated[str | None, Form()] = None,
+    backup_id: Annotated[UUID | None, Form()] = None,
+    file: Annotated[UploadFile | None, File()] = None,
+) -> Mode2ApplyResponse:
+    uploaded = await file.read() if file is not None else None
+    return apply_mode2_differential(
+        db,
+        backup_password=backup_password,
+        recovery_key=recovery_key,
+        backup_id=backup_id,
+        uploaded_bytes=uploaded,
+        actor=actor,
     )
