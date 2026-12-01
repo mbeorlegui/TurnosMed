@@ -3,8 +3,11 @@ import {
   AlertCircle,
   CalendarClock,
   CheckCircle2,
+  ClipboardCheck,
+  Headset,
   Plus,
-  Shield,
+  ShieldCheck,
+  Stethoscope,
   Trash2,
   UserPlus,
 } from "lucide-react";
@@ -30,6 +33,39 @@ import type {
 } from "../../types/api";
 
 type AdminUsersTab = "USUARIOS" | "AGENDAS_BASE";
+
+function RoleBadge({ user }: { user: UserPublic }) {
+  if (user.rol === "ADMIN") {
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800 ring-1 ring-inset ring-amber-200 dark:bg-amber-950/60 dark:text-amber-200 dark:ring-amber-800">
+        <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        ADMIN
+      </span>
+    );
+  }
+  if (user.rol === "MEDICO") {
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-semibold text-teal-800 ring-1 ring-inset ring-teal-200 dark:bg-teal-950/60 dark:text-teal-200 dark:ring-teal-800">
+        <Stethoscope className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        MEDICO
+      </span>
+    );
+  }
+  if (user.permiso_hce_especial) {
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-800 ring-1 ring-inset ring-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-200 dark:ring-indigo-800">
+        <ClipboardCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        RECEPCIONISTA · HCE
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-semibold text-sky-800 ring-1 ring-inset ring-sky-200 dark:bg-sky-950/60 dark:text-sky-200 dark:ring-sky-800">
+      <Headset className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      RECEPCIONISTA
+    </span>
+  );
+}
 
 export function AdminUsersView() {
   const { token } = useAuth();
@@ -406,10 +442,7 @@ export function AdminUsersView() {
                           <div className="text-xs text-slate-500">{u.email}</div>
                         </td>
                         <td className="px-4 py-3">
-                          <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-800 dark:bg-slate-800 dark:text-slate-200">
-                            <Shield className="h-3 w-3 text-clinical-teal dark:text-teal-400" aria-hidden="true" />
-                            {u.rol}
-                          </span>
+                          <RoleBadge user={u} />
                         </td>
                         <td className="px-4 py-3 font-mono text-xs text-slate-700 dark:text-slate-300">
                           {u.numero_matricula ?? "—"}
