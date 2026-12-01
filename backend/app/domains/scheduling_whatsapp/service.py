@@ -86,12 +86,12 @@ def get_domain_status() -> SchedulingDomainStatusResponse:
     return SchedulingDomainStatusResponse(
         domain="scheduling_whatsapp",
         status="active",
-        phase_ready="Fase 4 (Agendas, Pacientes, Concurrencia TTL 5m, 9 Estados, Sala de Espera, H-03) — Bot WA en Fase 5",
+        phase_ready="Fase 5 (Agendas, Turnos TTL 5m, Sala de Espera, H-03 + Orquestador Híbrido WA Reglas/LLM, Handoff y Recordatorios)",
         responsibilities=[
             "Agendas multiprofesionales, especialidades y bloqueos (RF-01)",
             "Reserva multicanal con bloqueo atómico TTL 5m (RN-02 / CA-01) y sobreturnos exclusivos (RN-01)",
             "Máquina de 9 estados, Sala de Espera en vivo (RF-05) y Cancelar Jornada por Imprevisto (H-03)",
-            "Cancelación pública con ventana RN-06 y derivación a Bandeja Handoff",
+            "Orquestador Híbrido WhatsApp (Reglas vs. LLM Groq/Ollama con RN-04, OWASP LLM01, RN-06, Handoff, Webhook Meta y Recordatorios RF-04)",
         ],
         trust_boundary="Aislado al 100% de clinical_hce; el LLM solo consulta grilla horaria anónima (RN-04).",
     )
