@@ -1,10 +1,14 @@
 from datetime import date, datetime, time
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 CanalOrigen = Literal["RECEPCION", "WEB", "WHATSAPP"]
+ModoOperacionWA = Literal["AUTOGESTION", "HIBRIDO", "RECEPCION"]
+MotorBotWA = Literal["REGLAS", "LLM"]
+ModoSesionWA = Literal["BOT_REGLAS", "BOT_LLM", "HANDOFF_RECEPCION"]
+EstadoTicketWA = Literal["ABIERTO", "EN_ATENCION", "RESUELTO", "EXPIRADO"]
 EstadoTurno = Literal[
     "SOLICITADO",
     "RESERVADO",
@@ -311,3 +315,70 @@ class CancelDayResponse(BaseModel):
     id_bloqueo_creado: UUID
     turnos_afectados: int
     notificaciones_prioritarias: list[CancelDayNotificationItem]
+
+
+# --- Orquestador Híbrido WhatsApp, Handoff y Recordatorios (Fase 5 — RF-03, RF-04, RN-04, RN-06) ---
+
+
+class WhatsAppSimulatorMessageRequest(BaseModel):
+    telefono_whatsapp: str = Field(..., min_length=6, max_length=40)
+    mensaje: str = Field(..., min_length=1, max_length=1000)
+    reset_session: bool = False
+
+
+class WhatsAppOrchestratorResponse(BaseModel):
+    id_sesion: UUID
+    telefono_whatsapp: str
+    modo_operacion: ModoOperacionWA
+    motor_configurado: MotorBotWA
+    modo_actual: ModoSesionWA
+    estado_ticket: EstadoTicketWA
+    paciente_identificado: bool
+    paciente_nombre: str | None = None
+    respuesta: str
+    quick_options: list[str] = Field(default_factory=list)
+    handoff_triggered: bool = False
+    guardrail_triggered: bool = False
+    fallback_triggered: bool = False
+    llm_usage: dict[str, Any] | None = None
+
+
+class HandoffTicketResponse(BaseModel):
+    id_sesion: UUID
+    id_paciente: UUID | None = None
+    paciente_dni: str | None = None
+    paciente_nombre: str | None = None
+    telefono_whatsapp: str
+    modo_actual: ModoSesionWA
+    estado_ticket: EstadoTicketWA
+    es_alerta_cancelacion_tardia: bool
+    id_recepcionista_asignado: UUID | None = None
+    recepcionista_nombre: str | None = None
+    resumen_contexto: dict[str, Any]
+    created_at: datetime
+    updated_at: datetime
+
+
+class HandoffReplyRequest(BaseModel):
+    mensaje: str = Field(..., min_length=1, max_length=1000)
+
+
+class HandoffResolveRequest(BaseModel):
+    nota_resolucion: str | None = Field(default=None, max_length=500)
+
+
+class ReminderDispatchItem(BaseModel):
+    id_turno: UUID
+    id_paciente: UUID
+    paciente_nombre: str
+    telefono_whatsapp: str
+    fecha_hora_inicio: datetime
+    mensaje: str
+    enviado_meta_api: bool
+
+
+class ReminderDispatchResponse(BaseModel):
+    horas_recordatorio_wa: int
+    total_enviados: int
+    recordatorios: list[ReminderDispatchItem]
+

@@ -72,7 +72,7 @@
   - [x] **OWASP API4 (DoS / Cuotas):** Rate limiting por IP y por usuario autenticado.
   - [x] **OWASP API3 (Secretos):** Variables de entorno seguras + verificación pre-push sin claves expuestas.
   - [x] **Privacidad / Ley 25.326:** Anonimización / aislamiento de datos clínicos antes de invocar proveedores externos.
-  - [ ] **OWASP LLM01 (Prompt Injection):** Delimitación de entrada de usuario y rechazo de evasión/síntomas (integrado en Fase 5).
+  - [x] **OWASP LLM01 (Prompt Injection):** Delimitación de entrada de usuario y rechazo de evasión/síntomas (integrado en Fase 5).
 - [x] Implementar registro automático en `AUDITORIA_ACCESOS_HCE` (accesos a HCE, descargas clínicas e intentos `403`), con vista técnica de auditoría para `ADMIN` sin exponer datos de pacientes.
 
 ---
@@ -89,19 +89,19 @@
 ---
 
 ## Fase 5 · Orquestador Híbrido de WhatsApp (Reglas + LLM) y Recordatorios (`RF-03`, `RF-04`, `RN-04`, `RN-06`, `CA-02`)
-- [ ] Implementar conmutación en tiempo real configurable por `ADMIN`:
-  - [ ] Motor: `REGLAS` (árbol determinístico) vs. `LLM` (asistente IA).
-  - [ ] Modo de operación: `AUTOGESTION` | `HIBRIDO` | `RECEPCION`.
-- [ ] Implementar **pre-identificación obligatoria** (DNI + nombre + motivo) cruzando con `PACIENTES` antes de cualquier derivación (`RF-03`).
-- [ ] Implementar **Motor de Reglas** (menú estructurado para reservar, consultar y cancelar turnos).
-- [ ] Implementar **Conector LLM** con **guardarraíl clínico estricto (`RN-04`)** y protección **OWASP LLM01**:
-  - [ ] Acceso **exclusivo** a grilla horaria anónima (100% aislado de la HCE).
-  - [ ] Prohibición de responder sobre síntomas, diagnósticos o medicación (deriva a Recepción).
-  - [ ] Fallback automático ante fallo de API externa o >2 errores de comprensión.
-  - [ ] Registro en logs de payload JSON, estado HTTP 200, latencia (`ms`) y `tokens` consumidos.
-- [ ] Implementar validación de **ventana límite de cancelación (`RN-06` / `CA-02`)**: cancela y libera si `tiempo_restante >= horas_limite_cancelacion_bot`; si es menor, bloquea baja automática y crea ticket en **Bandeja Handoff de Recepción**.
-- [ ] Implementar **Bandeja de Derivaciones WhatsApp (Handoff)** para Recepción con ficha y chat pre-cargados.
-- [ ] Implementar webhook/adaptador **Meta WhatsApp Cloud API** (validación de firma) + sistema de **recordatorios automáticos configurables** (`RF-04`, ej. 24/48 hs) y simulador interactivo de WhatsApp para pruebas/auditoría en vivo.
+- [x] Implementar conmutación en tiempo real configurable por `ADMIN`:
+  - [x] Motor: `REGLAS` (árbol determinístico) vs. `LLM` (asistente IA).
+  - [x] Modo de operación: `AUTOGESTION` | `HIBRIDO` | `RECEPCION`.
+- [x] Implementar **pre-identificación obligatoria** (DNI + nombre + motivo) cruzando con `PACIENTES` antes de cualquier derivación (`RF-03`).
+- [x] Implementar **Motor de Reglas** (menú estructurado para reservar, consultar y cancelar turnos).
+- [x] Implementar **Conector LLM** con **guardarraíl clínico estricto (`RN-04`)** y protección **OWASP LLM01**:
+  - [x] Acceso **exclusivo** a grilla horaria anónima (100% aislado de la HCE).
+  - [x] Prohibición de responder sobre síntomas, diagnósticos o medicación (deriva a Recepción).
+  - [x] Fallback automático ante fallo de API externa o >2 errores de comprensión.
+  - [x] Registro en logs de payload JSON, estado HTTP 200, latencia (`ms`) y `tokens` consumidos.
+- [x] Implementar validación de **ventana límite de cancelación (`RN-06` / `CA-02`)**: cancela y libera si `tiempo_restante >= horas_limite_cancelacion_bot`; si es menor, bloquea baja automática y crea ticket en **Bandeja Handoff de Recepción**.
+- [x] Implementar **Bandeja de Derivaciones WhatsApp (Handoff)** para Recepción con ficha y chat pre-cargados.
+- [x] Implementar webhook/adaptador **Meta WhatsApp Cloud API** (validación de firma) + sistema de **recordatorios automáticos configurables** (`RF-04`, ej. 24/48 hs) y simulador interactivo de WhatsApp para pruebas/auditoría en vivo.
 
 ---
 

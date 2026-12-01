@@ -1,9 +1,14 @@
 from datetime import date
-from typing import Annotated
+import json
+from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, Query, Response, status
+from fastapi import APIRouter, Header, HTTPException, Query, Request, Response, status
+from fastapi.responses import PlainTextResponse
+from sqlalchemy import desc, select
 
+from app.core.config import get_settings
+from app.domains.scheduling_whatsapp.models import Paciente, SesionWhatsAppHandoff
 from app.domains.scheduling_whatsapp.schemas import (
     AgendaCreate,
     AgendaResponse,
@@ -16,6 +21,9 @@ from app.domains.scheduling_whatsapp.schemas import (
     EspecialidadCreate,
     EspecialidadResponse,
     EspecialidadUpdate,
+    HandoffReplyRequest,
+    HandoffResolveRequest,
+    HandoffTicketResponse,
     InternalAppointmentCreate,
     PacienteCreate,
     PacienteResponse,
@@ -25,10 +33,13 @@ from app.domains.scheduling_whatsapp.schemas import (
     PublicCancelResponse,
     PublicConfirmHoldRequest,
     PublicHoldRequest,
+    ReminderDispatchResponse,
     SchedulingDomainStatusResponse,
     SlotDisponibleResponse,
     TurnoResponse,
     WaitingRoomResponse,
+    WhatsAppOrchestratorResponse,
+    WhatsAppSimulatorMessageRequest,
 )
 from app.domains.scheduling_whatsapp.service import (
     cancel_professional_day,
@@ -59,11 +70,24 @@ from app.domains.scheduling_whatsapp.service import (
     update_schedule,
     update_specialty,
 )
+from app.domains.scheduling_whatsapp.whatsapp_orchestrator import (
+    dispatch_upcoming_reminders,
+    list_handoff_tickets,
+    normalize_whatsapp_phone,
+    process_incoming_whatsapp_message,
+    reply_handoff_ticket,
+    resolve_handoff_ticket,
+    send_meta_whatsapp_text,
+    take_handoff_ticket,
+    verify_meta_webhook_signature,
+)
 from app.domains.security_admin.dependencies import (
     AdminUser,
     DbSession,
+    HandoffUser,
     OperationalAgendaUser,
 )
+from app.domains.security_admin.models import UsuarioInterno
 
 TAG_SCHEDULING = "Dominio 2 · Turnos y WhatsApp (scheduling_whatsapp)"
 TAG_ADMIN = "Dominio 1 · Seguridad y Admin (security_admin)"
@@ -504,3 +528,210 @@ def waiting_room_finish(
     turno_id: UUID, actor: OperationalAgendaUser, db: DbSession
 ) -> TurnoResponse:
     return transition_appointment(db, turno_id=turno_id, nuevo_estado="FINALIZADO", actor=actor)
+
+
+# --- 6. Bandeja de Derivaciones WhatsApp (Handoff — Exclusivo RECEPCIONISTA, Design.md §2 & §10.1) ---
+
+
+@router.get(
+    "/api/v1/handoff/tickets",
+    response_model=list[HandoffTicketResponse],
+    tags=[TAG_SCHEDULING],
+    summary="Bandeja de Derivaciones WhatsApp con ficha y chat pre-cargados (exclusivo RECEPCIONISTA)",
+)
+def handoff_list_tickets(
+    _: HandoffUser,
+    db: DbSession,
+    estado_ticket: Annotated[str | None, Query(max_length=30)] = None,
+) -> list[HandoffTicketResponse]:
+    return list_handoff_tickets(db, estado_ticket=estado_ticket)
+
+
+@router.post(
+    "/api/v1/handoff/tickets/{session_id}/take",
+    response_model=HandoffTicketResponse,
+    tags=[TAG_SCHEDULING],
+    summary="Tomar caso de la Bandeja Handoff (ABIERTO -> EN_ATENCION)",
+)
+def handoff_take_ticket(
+    session_id: UUID, actor: HandoffUser, db: DbSession
+) -> HandoffTicketResponse:
+    return take_handoff_ticket(db, session_id, actor)
+
+
+@router.post(
+    "/api/v1/handoff/tickets/{session_id}/reply",
+    response_model=HandoffTicketResponse,
+    tags=[TAG_SCHEDULING],
+    summary="Responder al paciente desde la Bandeja Handoff (persiste en chat y despacha vía Meta si está configurado)",
+)
+def handoff_reply_ticket(
+    session_id: UUID, payload: HandoffReplyRequest, actor: HandoffUser, db: DbSession
+) -> HandoffTicketResponse:
+    return reply_handoff_ticket(db, session_id, mensaje=payload.mensaje, actor=actor)
+
+
+@router.post(
+    "/api/v1/handoff/tickets/{session_id}/resolve",
+    response_model=HandoffTicketResponse,
+    tags=[TAG_SCHEDULING],
+    summary="Cerrar/resolver ticket de derivación WhatsApp (RESUELTO)",
+)
+def handoff_resolve_ticket(
+    session_id: UUID, payload: HandoffResolveRequest, actor: HandoffUser, db: DbSession
+) -> HandoffTicketResponse:
+    return resolve_handoff_ticket(db, session_id, nota_resolucion=payload.nota_resolucion, actor=actor)
+
+
+# --- 7. Simulador Interactivo WhatsApp, Webhook Meta Cloud API y Recordatorios (RF-03, RF-04, RN-04, RN-06) ---
+
+
+@router.post(
+    "/api/v1/whatsapp/simulator/message",
+    response_model=WhatsAppOrchestratorResponse,
+    tags=[TAG_SCHEDULING],
+    summary="Enviar mensaje al Orquestador Híbrido WhatsApp (Simulador interactivo conmutado en vivo por ADMIN)",
+)
+def whatsapp_simulator_message(
+    payload: WhatsAppSimulatorMessageRequest, db: DbSession
+) -> WhatsAppOrchestratorResponse:
+    return process_incoming_whatsapp_message(
+        db,
+        telefono_whatsapp=payload.telefono_whatsapp,
+        mensaje=payload.mensaje,
+        reset_session=payload.reset_session,
+    )
+
+
+@router.get(
+    "/api/v1/whatsapp/simulator/session",
+    response_model=HandoffTicketResponse | None,
+    tags=[TAG_SCHEDULING],
+    summary="Consultar sesión activa e historial de chat del Simulador WhatsApp",
+)
+def whatsapp_simulator_session(
+    db: DbSession,
+    telefono_whatsapp: Annotated[str, Query(min_length=6, max_length=40)],
+) -> HandoffTicketResponse | None:
+    norm_phone = normalize_whatsapp_phone(telefono_whatsapp)
+    session = db.scalar(
+        select(SesionWhatsAppHandoff)
+        .where(SesionWhatsAppHandoff.telefono_whatsapp == norm_phone)
+        .order_by(desc(SesionWhatsAppHandoff.updated_at))
+    )
+    if session is None:
+        return None
+    patient = db.get(Paciente, session.id_paciente) if session.id_paciente else None
+    recep = (
+        db.get(UsuarioInterno, session.id_recepcionista_asignado)
+        if session.id_recepcionista_asignado
+        else None
+    )
+    return HandoffTicketResponse(
+        id_sesion=session.id_sesion,
+        id_paciente=session.id_paciente,
+        paciente_dni=patient.dni if patient else session.resumen_contexto.get("dni"),
+        paciente_nombre=patient.nombre_completo if patient else session.resumen_contexto.get("nombre"),
+        telefono_whatsapp=session.telefono_whatsapp,
+        modo_actual=session.modo_actual,  # type: ignore[arg-type]
+        estado_ticket=session.estado_ticket,  # type: ignore[arg-type]
+        es_alerta_cancelacion_tardia=session.es_alerta_cancelacion_tardia,
+        id_recepcionista_asignado=session.id_recepcionista_asignado,
+        recepcionista_nombre=recep.nombre_completo if recep else None,
+        resumen_contexto=dict(session.resumen_contexto or {}),
+        created_at=session.created_at,
+        updated_at=session.updated_at,
+    )
+
+
+@router.get(
+    "/api/v1/whatsapp/webhook",
+    tags=[TAG_SCHEDULING],
+    summary="Verificación de suscripción Meta WhatsApp Cloud API (hub.verify_token)",
+)
+def meta_whatsapp_webhook_verify(
+    hub_mode: Annotated[str | None, Query(alias="hub.mode")] = None,
+    hub_verify_token: Annotated[str | None, Query(alias="hub.verify_token")] = None,
+    hub_challenge: Annotated[str | None, Query(alias="hub.challenge")] = None,
+) -> PlainTextResponse:
+    expected = get_settings().whatsapp_verify_token
+    if (
+        hub_mode == "subscribe"
+        and expected
+        and not expected.startswith("CHANGE_ME")
+        and hub_verify_token == expected
+        and hub_challenge
+    ):
+        return PlainTextResponse(content=hub_challenge, status_code=200)
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Webhook verify_token inválido.")
+
+
+@router.post(
+    "/api/v1/whatsapp/webhook",
+    tags=[TAG_SCHEDULING],
+    summary="Webhook entrante Meta WhatsApp Cloud API con validación obligatoria de firma HMAC-SHA256",
+)
+async def meta_whatsapp_webhook_receive(
+    request: Request,
+    db: DbSession,
+    x_hub_signature_256: Annotated[str | None, Header(alias="X-Hub-Signature-256")] = None,
+) -> dict[str, Any]:
+    raw_body = await request.body()
+    if not verify_meta_webhook_signature(raw_body, x_hub_signature_256):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Firma X-Hub-Signature-256 inválida o faltante.",
+        )
+
+    try:
+        payload = json.loads(raw_body.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Payload JSON inválido.") from exc
+
+    processed: list[dict[str, Any]] = []
+    for entry in payload.get("entry", []):
+        for change in entry.get("changes", []):
+            value = change.get("value", {})
+            for msg in value.get("messages", []):
+                sender_phone = str(msg.get("from", "")).strip()
+                text_body = ""
+                if msg.get("type") == "text":
+                    text_body = str(msg.get("text", {}).get("body", ""))
+                elif msg.get("type") == "interactive":
+                    inter = msg.get("interactive", {})
+                    text_body = str(
+                        inter.get("button_reply", {}).get("title")
+                        or inter.get("list_reply", {}).get("title")
+                        or ""
+                    )
+                if not sender_phone or not text_body.strip():
+                    continue
+                orch = process_incoming_whatsapp_message(
+                    db,
+                    telefono_whatsapp=sender_phone,
+                    mensaje=text_body,
+                )
+                outbound_sent = send_meta_whatsapp_text(sender_phone, orch.respuesta)
+                processed.append(
+                    {
+                        "from": sender_phone,
+                        "id_sesion": str(orch.id_sesion),
+                        "modo_actual": orch.modo_actual,
+                        "handoff_triggered": orch.handoff_triggered,
+                        "outbound_sent": outbound_sent,
+                    }
+                )
+
+    return {"status": "received", "processed_count": len(processed), "processed": processed}
+
+
+@router.post(
+    "/api/v1/whatsapp/reminders/dispatch",
+    response_model=ReminderDispatchResponse,
+    tags=[TAG_SCHEDULING],
+    summary="Despachar recordatorios automáticos WhatsApp dentro de ventana configurable horas_recordatorio_wa (RF-04)",
+)
+def whatsapp_dispatch_reminders(
+    actor: OperationalAgendaUser, db: DbSession
+) -> ReminderDispatchResponse:
+    return dispatch_upcoming_reminders(db, actor)
