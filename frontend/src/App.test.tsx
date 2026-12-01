@@ -331,7 +331,7 @@ describe("TurnosMed Frontend Phase 8 (RBAC, 2FA, HCE Banner, Portal TTL & Dark M
           id_sesion: "s1",
           id_paciente: null,
           paciente_dni: null,
-          paciente_nombre: null,
+          paciente_nombre: "María López",
           telefono_whatsapp: "+5491155550101",
           modo_actual: "HANDOFF_RECEPCION",
           estado_ticket: "ABIERTO",
@@ -340,9 +340,9 @@ describe("TurnosMed Frontend Phase 8 (RBAC, 2FA, HCE Banner, Portal TTL & Dark M
           recepcionista_nombre: null,
           resumen_contexto: {
             mensajes: [
-              { role: "patient", text: "Tengo fiebre y dolor fuerte en el pecho" },
+              { sender: "paciente", text: "Tengo fiebre y dolor fuerte en el pecho" },
               {
-                role: "bot",
+                sender: "bot",
                 text: "Por seguridad clínica no puedo evaluar síntomas; te derivo con Recepción.",
               },
             ],
@@ -379,6 +379,8 @@ describe("TurnosMed Frontend Phase 8 (RBAC, 2FA, HCE Banner, Portal TTL & Dark M
     await waitFor(() => {
       expect(screen.getByText(/Guardarraíl RN-04 Activado/i)).toBeInTheDocument();
       expect(screen.getByText(/Motor: LLM/i)).toBeInTheDocument();
+      expect(screen.getByText(/María López \(Paciente\)/i)).toBeInTheDocument();
+      expect(screen.getByText(/^Asistente de Turnos$/i)).toBeInTheDocument();
     });
   });
 

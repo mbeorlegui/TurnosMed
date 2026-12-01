@@ -274,8 +274,21 @@ export function HandoffInboxView({ onPendingCountChange }: HandoffInboxViewProps
                   </p>
                 ) : (
                   (activeTicket.resumen_contexto?.mensajes ?? []).map((m, idx) => {
-                    const isPatient = m.role === "patient" || m.role === "user";
-                    const isReception = m.role === "reception" || m.role === "recepcion";
+                    const rawSender = (m.sender ?? m.role ?? "").trim();
+                    const lower = rawSender.toLowerCase();
+                    const isPatient = lower === "paciente" || lower === "patient" || lower === "user";
+                    const isReception = lower.startsWith("recepcion") || lower === "reception";
+                    const receptionAuthor = rawSender.includes(":")
+                      ? rawSender.split(":").slice(1).join(":").trim()
+                      : "";
+                    const senderLabel = isPatient
+                      ? activeTicket.paciente_nombre ?? "Paciente"
+                      : isReception
+                        ? receptionAuthor
+                          ? `Recepción · ${receptionAuthor}`
+                          : "Recepción"
+                        : "Asistente de Turnos";
+
                     return (
                       <div
                         key={idx}
@@ -290,8 +303,8 @@ export function HandoffInboxView({ onPendingCountChange }: HandoffInboxViewProps
                                 : "border border-teal-200 bg-teal-50 text-slate-900 dark:border-teal-800 dark:bg-teal-950/60 dark:text-slate-100"
                           }`}
                         >
-                          <div className="mb-1 text-[10px] font-semibold uppercase opacity-75">
-                            {isPatient ? "Paciente" : isReception ? "Recepción" : "Asistente Bot"}
+                          <div className="mb-1 text-[10px] font-semibold uppercase opacity-80">
+                            {senderLabel}
                           </div>
                           {m.text}
                         </div>

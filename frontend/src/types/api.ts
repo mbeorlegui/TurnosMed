@@ -322,7 +322,8 @@ export interface WhatsAppOrchestratorResponse {
 }
 
 export interface ChatMessageEntry {
-  role: string;
+  sender?: string;
+  role?: string;
   text: string;
   ts?: string;
 }

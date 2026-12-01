@@ -31,6 +31,7 @@ export function WhatsAppSimulatorPage() {
   const [phone, setPhone] = useState("+5491155550101");
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<ChatMessageEntry[]>([]);
+  const [patientDisplayName, setPatientDisplayName] = useState<string | null>(null);
   const [lastMeta, setLastMeta] = useState<WhatsAppOrchestratorResponse | null>(null);
   const [sending, setSending] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -43,6 +44,7 @@ export function WhatsAppSimulatorPage() {
     setError(null);
     try {
       const session = await apiWhatsAppGetSession(phone.trim());
+      setPatientDisplayName(session?.paciente_nombre ?? null);
       if (session?.resumen_contexto?.mensajes) {
         setMessages(session.resumen_contexto.mensajes);
       } else {
@@ -69,8 +71,10 @@ export function WhatsAppSimulatorPage() {
 
     setSending(true);
     setError(null);
-    if (!resetSession) {
-      setMessages((prev) => [...prev, { role: "patient", text: trimmed }]);
+    if (resetSession) {
+      setPatientDisplayName(null);
+    } else {
+      setMessages((prev) => [...prev, { sender: "paciente", text: trimmed }]);
       setInput("");
     }
     try {
@@ -80,11 +84,17 @@ export function WhatsAppSimulatorPage() {
         reset_session: resetSession,
       });
       setLastMeta(res);
+      if (res.paciente_nombre) {
+        setPatientDisplayName(res.paciente_nombre);
+      }
       const session = await apiWhatsAppGetSession(phone.trim());
+      if (session?.paciente_nombre) {
+        setPatientDisplayName(session.paciente_nombre);
+      }
       if (session?.resumen_contexto?.mensajes) {
         setMessages(session.resumen_contexto.mensajes);
       } else {
-        setMessages((prev) => [...prev, { role: "bot", text: res.respuesta }]);
+        setMessages((prev) => [...prev, { sender: "bot", text: res.respuesta }]);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo contactar al orquestador de WhatsApp.");
@@ -233,8 +243,23 @@ export function WhatsAppSimulatorPage() {
               </div>
             ) : (
               messages.map((m, idx) => {
-                const isPatient = m.role === "patient" || m.role === "user";
-                const isReception = m.role === "reception" || m.role === "recepcion";
+                const rawSender = (m.sender ?? m.role ?? "").trim();
+                const lower = rawSender.toLowerCase();
+                const isPatient = lower === "paciente" || lower === "patient" || lower === "user";
+                const isReception = lower.startsWith("recepcion") || lower === "reception";
+                const receptionAuthor = rawSender.includes(":")
+                  ? rawSender.split(":").slice(1).join(":").trim()
+                  : "";
+                const senderLabel = isPatient
+                  ? patientDisplayName
+                    ? `${patientDisplayName} (Paciente)`
+                    : "Vos (Paciente)"
+                  : isReception
+                    ? receptionAuthor
+                      ? `Recepción · ${receptionAuthor}`
+                      : "Recepción Humana"
+                    : "Asistente de Turnos";
+
                 return (
                   <div key={idx} className={`flex flex-col ${isPatient ? "items-end" : "items-start"}`}>
                     <div
@@ -246,8 +271,8 @@ export function WhatsAppSimulatorPage() {
                             : "border border-clinical-border bg-slate-50 text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                       }`}
                     >
-                      <div className="mb-0.5 text-[10px] font-semibold uppercase opacity-75">
-                        {isPatient ? "Vos (Paciente)" : isReception ? "Recepción Humana" : "Asistente TurnosMed"}
+                      <div className="mb-0.5 text-[10px] font-semibold uppercase opacity-80">
+                        {senderLabel}
                       </div>
                       {m.text}
                     </div>
