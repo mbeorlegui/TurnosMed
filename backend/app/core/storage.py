@@ -86,10 +86,39 @@ def delete_private_object(
     key: str,
     settings: Settings | None = None,
 ) -> None:
-    """Delete object from private bucket (used for rollback on DB error)."""
+    """Delete object from private bucket (used for rollback or retention cleanup)."""
     cfg = settings or get_settings()
     client = create_s3_client(cfg, public=False)
     client.delete_object(Bucket=bucket, Key=key)
+
+
+def download_private_object(
+    *,
+    bucket: str,
+    key: str,
+    settings: Settings | None = None,
+) -> bytes:
+    """Download binary payload from private S3/MinIO bucket."""
+    cfg = settings or get_settings()
+    client = create_s3_client(cfg, public=False)
+    response = client.get_object(Bucket=bucket, Key=key)
+    return bytes(response["Body"].read())
+
+
+def object_exists(
+    *,
+    bucket: str,
+    key: str,
+    settings: Settings | None = None,
+) -> bool:
+    """Return True if key exists in the private bucket."""
+    cfg = settings or get_settings()
+    client = create_s3_client(cfg, public=False)
+    try:
+        client.head_object(Bucket=bucket, Key=key)
+        return True
+    except ClientError:
+        return False
 
 
 def generate_presigned_download_url(

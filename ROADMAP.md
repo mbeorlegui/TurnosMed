@@ -120,16 +120,16 @@
 ---
 
 ## Fase 7 · Backups Cifrados y Doble Modo de Restauración (`RF-08`, `H-02`, `H-04`)
-- [ ] Implementar empaquetado y cifrado híbrido exclusivo de aplicación:
-  - [ ] Derivación de clave (**KDF**) combinando contraseña de backup definida por Admin + `APP_MASTER_KEY`.
-  - [ ] Emisión de **Clave Maestra de Recuperación física (`Recovery Key`, `H-02`)** en inicialización.
-  - [ ] Cifrado **`AES-256-GCM`** + firma de integridad **`HMAC-SHA256`** (ilegible fuera de la app).
-- [ ] Implementar backups **manuales** y **automáticos programados** (frecuencia diaria/semanal, hora de ejecución, retención) con registro en `HISTORIAL_BACKUPS`.
-- [ ] Implementar **Modo 1 — Restauración Completa desde Cero** (Disaster Recovery en instancia limpia con contraseña de backup + `Recovery Key`, reconstruyendo DB, parámetros y adjuntos).
-- [ ] Implementar **Modo 2 — Verificación y Actualización Diferencial (`H-04`)**:
-  - [ ] Descifrado en memoria temporal segura y comparación por **UUID** y **`updated_at`**.
-  - [ ] **Previsualización** previa al Administrador (solo métricas/conteos, sin exponer contenido clínico).
-  - [ ] Inserción/reparación exclusiva de faltantes sin pisar cambios más recientes y respetando inmutabilidad `RN-03`.
+- [x] Implementar empaquetado y cifrado híbrido exclusivo de aplicación:
+  - [x] Derivación de clave (**KDF**) combinando contraseña de backup definida por Admin + `APP_MASTER_KEY`.
+  - [x] Emisión de **Clave Maestra de Recuperación física (`Recovery Key`, `H-02`)** en inicialización.
+  - [x] Cifrado **`AES-256-GCM`** + firma de integridad **`HMAC-SHA256`** (ilegible fuera de la app).
+- [x] Implementar backups **manuales** y **automáticos programados** (frecuencia diaria/semanal, hora de ejecución, retención) con registro en `HISTORIAL_BACKUPS`.
+- [x] Implementar **Modo 1 — Restauración Completa desde Cero** (Disaster Recovery en instancia limpia con contraseña de backup + `Recovery Key`, reconstruyendo DB, parámetros y adjuntos).
+- [x] Implementar **Modo 2 — Verificación y Actualización Diferencial (`H-04`)**:
+  - [x] Descifrado en memoria temporal segura y comparación por **UUID** y **`updated_at`**.
+  - [x] **Previsualización** previa al Administrador (solo métricas/conteos, sin exponer contenido clínico).
+  - [x] Inserción/reparación exclusiva de faltantes sin pisar cambios más recientes y respetando inmutabilidad `RN-03`.
 
 ---
 

@@ -48,12 +48,12 @@ def get_domain_status() -> DomainStatusResponse:
     return DomainStatusResponse(
         domain="security_admin",
         status="active",
-        phase_ready="Fase 3 (Seguridad, 2FA Diario, Timeout 30m, RBAC/ABAC, Auditoría Técnica) — Backups en Fase 7",
+        phase_ready="Fase 7 (Seguridad, 2FA Diario, Timeout 30m, RBAC/ABAC, Auditoría Técnica y Backups Cifrados .tmbak Modos 1 y 2)",
         responsibilities=[
             "Autenticación Argon2id, 2FA TOTP diario y timeout 30m con aviso 28m (RF-08)",
             "Validación de matrícula médica obligatoria (RN-07)",
             "Middleware y dependencias RBAC + ABAC con segregación estricta de ADMIN (CA-03)",
-            "Parámetros del consultorio, auditoría técnica sin PII y telemetría",
+            "Parámetros del consultorio, auditoría técnica sin PII, telemetría y Backups .tmbak (H-02 / H-04)",
         ],
         trust_boundary="Sin acceso a datos filiatorios de pacientes, agenda operativa ni HCE.",
     )

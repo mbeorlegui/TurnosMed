@@ -98,6 +98,10 @@ class ParametroYBackup(Base):
     backup_frecuencia: Mapped[str] = mapped_column(String(20), default="DIARIA", nullable=False)
     backup_hora_ejecucion: Mapped[str] = mapped_column(String(5), default="02:00", nullable=False)
     backup_retencion_dias: Mapped[int] = mapped_column(Integer, default=30, nullable=False)
+    recovery_key_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True)
+    recovery_key_fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    recovery_key_emitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    backup_auto_password_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )
