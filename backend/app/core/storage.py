@@ -61,6 +61,61 @@ def ensure_private_buckets(
     return {"_error": last_error}
 
 
+def upload_private_object(
+    *,
+    bucket: str,
+    key: str,
+    data: bytes,
+    content_type: str,
+    settings: Settings | None = None,
+) -> None:
+    """Upload binary payload to private S3/MinIO bucket."""
+    cfg = settings or get_settings()
+    client = create_s3_client(cfg, public=False)
+    client.put_object(
+        Bucket=bucket,
+        Key=key,
+        Body=data,
+        ContentType=content_type,
+    )
+
+
+def delete_private_object(
+    *,
+    bucket: str,
+    key: str,
+    settings: Settings | None = None,
+) -> None:
+    """Delete object from private bucket (used for rollback on DB error)."""
+    cfg = settings or get_settings()
+    client = create_s3_client(cfg, public=False)
+    client.delete_object(Bucket=bucket, Key=key)
+
+
+def generate_presigned_download_url(
+    *,
+    bucket: str,
+    key: str,
+    filename: str | None = None,
+    expires_in: int | None = None,
+    settings: Settings | None = None,
+) -> tuple[str, int]:
+    """Generate a temporary S3/MinIO presigned GET URL (default 5 minutes = 300s — RN-05)."""
+    cfg = settings or get_settings()
+    ttl = expires_in if expires_in is not None else cfg.s3_signed_url_expire_seconds
+    client = create_s3_client(cfg, public=True)
+    params: dict[str, Any] = {"Bucket": bucket, "Key": key}
+    if filename:
+        safe_name = filename.replace('"', "").replace("\r", "").replace("\n", "")
+        params["ResponseContentDisposition"] = f'inline; filename="{safe_name}"'
+    url = client.generate_presigned_url(
+        ClientMethod="get_object",
+        Params=params,
+        ExpiresIn=ttl,
+    )
+    return str(url), int(ttl)
+
+
 def check_storage_health(settings: Settings | None = None) -> dict[str, Any]:
     """Check availability of private S3/MinIO buckets for attachments and encrypted backups."""
     cfg = settings or get_settings()

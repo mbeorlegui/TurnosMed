@@ -106,16 +106,16 @@
 ---
 
 ## Fase 6 · Módulo Clínico (HCE) y Adjuntos Segregados (`RF-06`, `RF-07`, `RN-03`, `RN-05`, `RN-08`, `CA-04`, `H-01`)
-- [ ] Implementar endpoints de **Perfil Basal Estructurado** (`PACIENTES_ALERGIAS`, `PACIENTES_ANTECEDENTES`, `PACIENTES_MEDICACION_HABITUAL`) con lectura/escritura exclusiva de Médicos, solo lectura auditada para Autorizados HCE y borrado lógico (`activo = false`) con trazabilidad.
-- [ ] Implementar **Evoluciones Episódicas** (`HISTORIA_CLINICA_ENTRADAS`):
-  - [ ] Guardado en `BORRADOR_PENDIENTE` y **autoguardado automático ante timeout de 30 min** (`H-01` / `RN-08` / `CA-04`).
-  - [ ] Cierre definitivo `CERRADA_INMUTABLE` estampando `numero_matricula`, impidiendo `UPDATE`/`DELETE` en código y base de datos (`RN-03`).
-  - [ ] Creación de **Adendas** vinculadas (`id_entrada_padre`) sobre evoluciones cerradas.
-- [ ] Implementar gestión de **Documentos Adjuntos Opcionales (`RF-07` / `RN-05`)**:
-  - [ ] Validación estricta de MIME (`image/jpeg`, `image/png`, `application/pdf`) y tamaño ≤ 10 MB.
-  - [ ] Almacenamiento en **Object Storage (S3 / MinIO)** privado con cifrado en reposo.
-  - [ ] Descarga exclusiva mediante **Signed URLs temporales (5 minutos)**.
-  - [ ] Segregación de acceso: `ADMINISTRATIVO` (Recepción + Médicos) vs. `CLINICO` (solo permisos HCE).
+- [x] Implementar endpoints de **Perfil Basal Estructurado** (`PACIENTES_ALERGIAS`, `PACIENTES_ANTECEDENTES`, `PACIENTES_MEDICACION_HABITUAL`) con lectura/escritura exclusiva de Médicos, solo lectura auditada para Autorizados HCE y borrado lógico (`activo = false`) con trazabilidad.
+- [x] Implementar **Evoluciones Episódicas** (`HISTORIA_CLINICA_ENTRADAS`):
+  - [x] Guardado en `BORRADOR_PENDIENTE` y **autoguardado automático ante timeout de 30 min** (`H-01` / `RN-08` / `CA-04`).
+  - [x] Cierre definitivo `CERRADA_INMUTABLE` estampando `numero_matricula`, impidiendo `UPDATE`/`DELETE` en código y base de datos (`RN-03`).
+  - [x] Creación de **Adendas** vinculadas (`id_entrada_padre`) sobre evoluciones cerradas.
+- [x] Implementar gestión de **Documentos Adjuntos Opcionales (`RF-07` / `RN-05`)**:
+  - [x] Validación estricta de MIME (`image/jpeg`, `image/png`, `application/pdf`) y tamaño ≤ 10 MB.
+  - [x] Almacenamiento en **Object Storage (S3 / MinIO)** privado con cifrado en reposo.
+  - [x] Descarga exclusiva mediante **Signed URLs temporales (5 minutos)**.
+  - [x] Segregación de acceso: `ADMINISTRATIVO` (Recepción + Médicos) vs. `CLINICO` (solo permisos HCE).
 
 ---
 
