@@ -72,8 +72,10 @@ export function HandoffInboxView({ onPendingCountChange }: HandoffInboxViewProps
         (t) => t.estado_ticket === "ABIERTO" || t.estado_ticket === "EN_ATENCION"
       ).length;
       if (!statusFilter) onPendingCountChange?.(pending);
-      if (list.length > 0 && (!selectedId || !list.some((t) => t.id_sesion === selectedId))) {
-        setSelectedId(list[0].id_sesion);
+      if (list.length > 0) {
+        setSelectedId((cur) => (cur && list.some((t) => t.id_sesion === cur) ? cur : list[0].id_sesion));
+      } else {
+        setSelectedId(null);
       }
     } catch (err) {
       setError(
@@ -84,7 +86,7 @@ export function HandoffInboxView({ onPendingCountChange }: HandoffInboxViewProps
     } finally {
       setLoading(false);
     }
-  }, [token, statusFilter, selectedId, onPendingCountChange]);
+  }, [token, statusFilter, onPendingCountChange]);
 
   useEffect(() => {
     void loadTickets();
