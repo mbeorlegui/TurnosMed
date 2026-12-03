@@ -1,0 +1,827 @@
+import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from "react";
+import { Link } from "react-router-dom";
+import {
+  AlertCircle,
+  AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
+  Calendar,
+  CheckCircle2,
+  Clock,
+  Lock,
+  MessageSquare,
+  Moon,
+  Paperclip,
+  RotateCcw,
+  Sun,
+  Upload,
+} from "lucide-react";
+
+import { PanelSkeleton } from "../../components/Skeleton";
+import { useTheme } from "../../context/ThemeContext";
+import {
+  ApiError,
+  apiPublicAvailability,
+  apiPublicCancelAppointment,
+  apiPublicConfirmHold,
+  apiPublicCreateHold,
+  apiPublicProfessionals,
+  apiPublicSpecialties,
+  apiPublicUploadAttachment,
+} from "../../lib/api";
+import {
+  addDaysIsoDate,
+  formatCountdown,
+  formatDateAR,
+  formatDateTimeAR,
+  formatTimeAR,
+  todayIsoDate,
+  validateAttachmentFile,
+} from "../../lib/format";
+import type {
+  EspecialidadResponse,
+  ProfesionalPublicResponse,
+  PublicCancelResponse,
+  SlotDisponibleResponse,
+  TurnoResponse,
+} from "../../types/api";
+
+const STEP_LABELS = [
+  "1. Tus datos",
+  "2. Especialidad y Médico",
+  "3. Horario (TTL 05:00)",
+  "4. Adjunto (Opcional)",
+  "5. Confirmación",
+];
+
+export function PublicBookingPage() {
+  const { isDark, toggleTheme } = useTheme();
+  const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1);
+
+  // Step 1: Patient identity
+  const [dni, setDni] = useState("");
+  const [nombre, setNombre] = useState("");
+  const [telefono, setTelefono] = useState("+54911");
+  const [obraSocial, setObraSocial] = useState("");
+  const [nroAfiliado, setNroAfiliado] = useState("");
+
+  // Step 2: Specialty & Doctor
+  const [specialties, setSpecialties] = useState<EspecialidadResponse[]>([]);
+  const [professionals, setProfessionals] = useState<ProfesionalPublicResponse[]>([]);
+  const [selectedSpecialtyId, setSelectedSpecialtyId] = useState("");
+  const [selectedProfId, setSelectedProfId] = useState("");
+  const [loadingCatalog, setLoadingCatalog] = useState(false);
+
+  // Step 3: Anonymous availability & Atomic Hold (RN-02 / CA-01)
+  const [fromDate, setFromDate] = useState(todayIsoDate);
+  const [slots, setSlots] = useState<SlotDisponibleResponse[]>([]);
+  const [loadingSlots, setLoadingSlots] = useState(false);
+  const [holdingSlot, setHoldingSlot] = useState<string | null>(null);
+  const [collisionSuggestions, setCollisionSuggestions] = useState<SlotDisponibleResponse[]>([]);
+  const [heldTurno, setHeldTurno] = useState<TurnoResponse | null>(null);
+  const [ttlSeconds, setTtlSeconds] = useState<number>(300);
+
+  // Step 4: Optional attachment (RF-07)
+  const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
+  const [attachmentUploadedName, setAttachmentUploadedName] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
+
+  // Step 5: Confirmed voucher + optional RN-06 cancel demo
+  const [confirmedTurno, setConfirmedTurno] = useState<TurnoResponse | null>(null);
+  const [cancelResult, setCancelResult] = useState<PublicCancelResponse | null>(null);
+  const [cancelling, setCancelling] = useState(false);
+
+  const [error, setError] = useState<string | null>(null);
+
+  // Load specialties & doctors once
+  useEffect(() => {
+    setLoadingCatalog(true);
+    Promise.all([apiPublicSpecialties(), apiPublicProfessionals()])
+      .then(([sp, pr]) => {
+        setSpecialties(sp);
+        setProfessionals(pr);
+      })
+      .catch((err) =>
+        setError(err instanceof Error ? err.message : "No se pudo cargar el listado de especialidades.")
+      )
+      .finally(() => setLoadingCatalog(false));
+  }, []);
+
+  // Load slots when entering Step 3 or changing filters
+  const loadSlots = useCallback(async () => {
+    setLoadingSlots(true);
+    setError(null);
+    try {
+      const list = await apiPublicAvailability({
+        fecha_desde: fromDate,
+        fecha_hasta: addDaysIsoDate(fromDate, 14),
+        id_especialidad: selectedSpecialtyId || undefined,
+        id_profesional: selectedProfId || undefined,
+        max_slots: 40,
+      });
+      setSlots(list);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudieron consultar los horarios libres.");
+    } finally {
+      setLoadingSlots(false);
+    }
+  }, [fromDate, selectedSpecialtyId, selectedProfId]);
+
+  useEffect(() => {
+    if (step === 3) {
+      void loadSlots();
+    }
+  }, [step, loadSlots]);
+
+  // Live 05:00 TTL countdown while hold is active (Step 4)
+  useEffect(() => {
+    if (!heldTurno?.bloqueo_expira_en || step !== 4) return;
+    const computeRemaining = () => {
+      const expiresMs = new Date(heldTurno.bloqueo_expira_en!).getTime();
+      return Math.max(0, Math.floor((expiresMs - Date.now()) / 1000));
+    };
+    setTtlSeconds(computeRemaining());
+    const id = window.setInterval(() => {
+      const rem = computeRemaining();
+      setTtlSeconds(rem);
+      if (rem === 0) {
+        window.clearInterval(id);
+      }
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [heldTurno, step]);
+
+  const handleStep1Continue = (e: FormEvent) => {
+    e.preventDefault();
+    const digits = dni.replace(/\D/g, "");
+    if (digits.length < 6) {
+      setError("Ingresá un DNI válido de al menos 6 dígitos.");
+      return;
+    }
+    if (nombre.trim().length < 2) {
+      setError("Ingresá tu nombre y apellido completo.");
+      return;
+    }
+    if (telefono.trim().length < 8) {
+      setError("Ingresá un número de teléfono WhatsApp válido.");
+      return;
+    }
+    setError(null);
+    setStep(2);
+  };
+
+  const handleSelectSlot = async (slot: SlotDisponibleResponse) => {
+    setHoldingSlot(slot.fecha_hora_inicio);
+    setError(null);
+    setCollisionSuggestions([]);
+    try {
+      const hold = await apiPublicCreateHold({
+        dni: dni.replace(/\D/g, ""),
+        nombre_completo: nombre.trim(),
+        telefono_whatsapp: telefono.trim(),
+        obra_social_prepaga: obraSocial.trim() || null,
+        nro_afiliado: nroAfiliado.trim() || null,
+        id_profesional: slot.id_profesional,
+        id_especialidad: slot.id_especialidad,
+        fecha_hora_inicio: slot.fecha_hora_inicio,
+        canal_origen: "WEB",
+      });
+      setHeldTurno(hold);
+      setStep(4);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409 && err.payload && typeof err.payload === "object") {
+        const detail = (err.payload as Record<string, unknown>).detail as Record<string, unknown> | undefined;
+        if (detail && Array.isArray(detail.next_available_slots)) {
+          setCollisionSuggestions(detail.next_available_slots as SlotDisponibleResponse[]);
+        }
+      }
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Ese horario acaba de ser tomado por otro paciente. Elegí una de las alternativas disponibles."
+      );
+      void loadSlots();
+    } finally {
+      setHoldingSlot(null);
+    }
+  };
+
+  const handleFilePick = (e: ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0] ?? null;
+    e.target.value = "";
+    if (!f) return;
+    const valErr = validateAttachmentFile(f);
+    if (valErr) {
+      setError(valErr);
+      setAttachmentFile(null);
+      return;
+    }
+    setError(null);
+    setAttachmentFile(f);
+  };
+
+  const handleFinalizeBooking = async (skipAttachment: boolean) => {
+    if (!heldTurno) return;
+    if (ttlSeconds <= 0) {
+      setError("El bloqueo temporal de 5 minutos expiró. Volvé al paso 3 y seleccioná un horario disponible.");
+      return;
+    }
+
+    setConfirming(true);
+    setError(null);
+    try {
+      let uploadedName: string | null = null;
+      if (!skipAttachment && attachmentFile) {
+        const doc = await apiPublicUploadAttachment(heldTurno.id_turno, {
+          file: attachmentFile,
+          dni: dni.replace(/\D/g, ""),
+          categoria: "ADMINISTRATIVO",
+        });
+        uploadedName = doc.nombre_archivo_original;
+      }
+      const confirmed = await apiPublicConfirmHold(heldTurno.id_turno, dni.replace(/\D/g, ""));
+      setAttachmentUploadedName(uploadedName);
+      setConfirmedTurno(confirmed);
+      setStep(5);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo confirmar el turno.");
+    } finally {
+      setConfirming(false);
+    }
+  };
+
+  const handleCancelBookedTurno = async () => {
+    if (!confirmedTurno) return;
+    setCancelling(true);
+    setError(null);
+    try {
+      const res = await apiPublicCancelAppointment(
+        confirmedTurno.id_turno,
+        dni.replace(/\D/g, ""),
+        "Cancelación solicitada por paciente desde Portal Web"
+      );
+      setCancelResult(res);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo procesar la cancelación.");
+    } finally {
+      setCancelling(false);
+    }
+  };
+
+  const resetAll = () => {
+    setStep(1);
+    setHeldTurno(null);
+    setConfirmedTurno(null);
+    setAttachmentFile(null);
+    setAttachmentUploadedName(null);
+    setCancelResult(null);
+    setCollisionSuggestions([]);
+    setError(null);
+  };
+
+  const filteredProfs = selectedSpecialtyId
+    ? professionals.filter((p) => p.especialidades.some((e) => e.id_especialidad === selectedSpecialtyId))
+    : professionals;
+
+  return (
+    <div className="flex min-h-screen flex-col bg-clinical-surface text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+      <header className="border-b border-slate-800 bg-clinical-navy text-white dark:bg-slate-900">
+        <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-4 px-4 sm:px-6">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-clinical-teal text-xs font-bold text-white">
+              TM
+            </div>
+            <span className="truncate text-sm font-semibold">
+              TurnosMed<span className="hidden sm:inline"> · Reserva Online</span>
+            </span>
+          </div>
+
+          <nav className="flex shrink-0 items-center gap-2 text-xs sm:text-sm" aria-label="Navegación pública">
+            <Link
+              to="/whatsapp-sim"
+              aria-label="Abrir Simulador WhatsApp"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-slate-700 px-2.5 py-1.5 font-medium text-slate-200 hover:bg-slate-800 sm:px-3"
+            >
+              <MessageSquare className="h-3.5 w-3.5 text-teal-300" aria-hidden="true" />
+              <span className="hidden sm:inline">Simulador WhatsApp</span>
+            </Link>
+            <Link
+              to="/login"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-slate-800 px-2.5 py-1.5 font-medium text-slate-100 hover:bg-slate-700 sm:px-3"
+            >
+              <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Personal</span>
+            </Link>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-pressed={isDark}
+              aria-label={isDark ? "Cambiar a modo claro" : "Cambiar a modo nocturno"}
+              className="inline-flex items-center justify-center rounded-md border border-slate-700 bg-slate-800/80 p-1.5 text-slate-100 hover:bg-slate-700"
+            >
+              {isDark ? (
+                <Sun className="h-4 w-4 text-amber-300" aria-hidden="true" />
+              ) : (
+                <Moon className="h-4 w-4 text-teal-300" aria-hidden="true" />
+              )}
+            </button>
+          </nav>
+        </div>
+      </header>
+
+      <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-8 sm:px-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-50 sm:text-2xl">
+              Reservá tu Turno Médico Online
+            </h1>
+            <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+              Grilla horaria en tiempo real con reserva atómica temporal de 5 minutos (sin crear cuenta).
+            </p>
+          </div>
+          {step > 1 && (
+            <button
+              type="button"
+              onClick={resetAll}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-clinical-border bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              Reiniciar
+            </button>
+          )}
+        </div>
+
+        {/* 5-Step Progress Bar */}
+        <ol className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-5" aria-label="Pasos de reserva">
+          {STEP_LABELS.map((label, idx) => {
+            const num = (idx + 1) as 1 | 2 | 3 | 4 | 5;
+            const active = step === num;
+            const done = step > num;
+            return (
+              <li
+                key={label}
+                className={`rounded-lg border px-3 py-2 text-xs font-semibold ${
+                  num === 5 ? "col-span-2 sm:col-span-1" : ""
+                } ${
+                  active
+                    ? "border-clinical-teal bg-teal-50 text-clinical-teal dark:border-teal-500 dark:bg-teal-950/60 dark:text-teal-200"
+                    : done
+                      ? "border-teal-200 bg-white text-teal-700 dark:border-teal-900 dark:bg-slate-900 dark:text-teal-300"
+                      : "border-clinical-border bg-white/60 text-slate-500 dark:border-slate-800 dark:bg-slate-900/50 dark:text-slate-400"
+                }`}
+              >
+                {label}
+              </li>
+            );
+          })}
+        </ol>
+
+        {/* Visible TTL 05:00 Hold Countdown Banner on Step 4 */}
+        {step === 4 && heldTurno && (
+          <div
+            role="status"
+            className={`mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${
+              ttlSeconds <= 0
+                ? "border-red-300 bg-clinical-danger-soft text-clinical-danger dark:border-red-800 dark:bg-red-950/60 dark:text-red-200"
+                : ttlSeconds <= 60
+                  ? "border-amber-300 bg-clinical-amber-soft text-amber-950 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-100"
+                  : "border-teal-200 bg-teal-50 text-teal-950 dark:border-teal-800 dark:bg-teal-950/50 dark:text-teal-100"
+            }`}
+          >
+            <div className="flex items-center gap-2 font-medium">
+              <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />
+              {ttlSeconds > 0 ? (
+                <span>
+                  Horario pre-reservado para <strong>{formatDateTimeAR(heldTurno.fecha_hora_inicio)}</strong> con{" "}
+                  <strong>{heldTurno.profesional_nombre}</strong>.
+                </span>
+              ) : (
+                <span>El bloqueo temporal de 5 minutos expiró. Seleccioná nuevamente un horario libre.</span>
+              )}
+            </div>
+            <div className="rounded-md bg-white/90 px-3 py-1 font-mono text-sm font-bold tabular-nums text-slate-900 dark:bg-slate-900 dark:text-teal-300">
+              TTL {formatCountdown(ttlSeconds)}
+            </div>
+          </div>
+        )}
+
+        {error && (
+          <div
+            role="alert"
+            className="mt-5 flex items-start gap-2.5 rounded-xl border border-red-200 bg-clinical-danger-soft px-4 py-3 text-sm text-clinical-danger dark:border-red-800 dark:bg-red-950/60 dark:text-red-200"
+          >
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{error}</span>
+          </div>
+        )}
+
+        {collisionSuggestions.length > 0 && step === 3 && (
+          <div className="mt-4 rounded-xl border border-amber-300 bg-clinical-amber-soft p-4 dark:border-amber-700 dark:bg-amber-950/40">
+            <div className="text-xs font-bold text-amber-950 dark:text-amber-100">
+              Horarios alternativos inmediatos sugeridos:
+            </div>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {collisionSuggestions.map((s) => (
+                <button
+                  key={`${s.id_profesional}-${s.fecha_hora_inicio}`}
+                  type="button"
+                  onClick={() => void handleSelectSlot(s)}
+                  className="rounded-md border border-amber-400 bg-white px-3 py-1.5 text-xs font-semibold tabular-nums text-slate-900 hover:bg-amber-50 dark:bg-slate-900 dark:text-slate-100"
+                >
+                  {formatDateAR(s.fecha_hora_inicio)} · {formatTimeAR(s.fecha_hora_inicio)}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Step Workspace Card */}
+        <section className="mt-5 rounded-xl border border-clinical-border bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          {/* STEP 1 */}
+          {step === 1 && (
+            <form onSubmit={handleStep1Continue} className="space-y-4">
+              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-50">
+                Ingresá tus datos de identificación
+              </h2>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="pub-dni" className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    DNI (sin puntos) *
+                  </label>
+                  <input
+                    id="pub-dni"
+                    type="text"
+                    inputMode="numeric"
+                    required
+                    placeholder="Ej. 30111222"
+                    value={dni}
+                    onChange={(e) => setDni(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-clinical-border bg-white px-3.5 py-2 text-sm tabular-nums dark:border-slate-700 dark:bg-slate-950"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="pub-tel" className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Teléfono WhatsApp *
+                  </label>
+                  <input
+                    id="pub-tel"
+                    type="tel"
+                    required
+                    placeholder="+5491155550101"
+                    value={telefono}
+                    onChange={(e) => setTelefono(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-clinical-border bg-white px-3.5 py-2 text-sm tabular-nums dark:border-slate-700 dark:bg-slate-950"
+                  />
+                </div>
+              </div>
+              <div>
+                <label htmlFor="pub-name" className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Nombre y Apellido *
+                </label>
+                <input
+                  id="pub-name"
+                  type="text"
+                  required
+                  placeholder="Ej. María López"
+                  value={nombre}
+                  onChange={(e) => setNombre(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-clinical-border bg-white px-3.5 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+                />
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="pub-os" className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Obra Social / Prepaga (opcional)
+                  </label>
+                  <input
+                    id="pub-os"
+                    type="text"
+                    placeholder="OSDE / Swiss Medical / Particular"
+                    value={obraSocial}
+                    onChange={(e) => setObraSocial(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-clinical-border bg-white px-3.5 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="pub-afil" className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Nro. de Afiliado (opcional)
+                  </label>
+                  <input
+                    id="pub-afil"
+                    type="text"
+                    placeholder="Ej. 45-123456"
+                    value={nroAfiliado}
+                    onChange={(e) => setNroAfiliado(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-clinical-border bg-white px-3.5 py-2 text-sm tabular-nums dark:border-slate-700 dark:bg-slate-950"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end pt-2">
+                <button
+                  type="submit"
+                  className="inline-flex items-center gap-2 rounded-lg bg-clinical-teal px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-800 dark:bg-teal-600"
+                >
+                  Continuar
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* STEP 2 */}
+          {step === 2 && (
+            <div className="space-y-5">
+              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-50">
+                Elegí la especialidad y profesional
+              </h2>
+
+              {loadingCatalog ? (
+                <PanelSkeleton lines={4} />
+              ) : (
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="pub-esp" className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      Especialidad
+                    </label>
+                    <select
+                      id="pub-esp"
+                      value={selectedSpecialtyId}
+                      onChange={(e) => {
+                        setSelectedSpecialtyId(e.target.value);
+                        setSelectedProfId("");
+                      }}
+                      className="mt-1.5 w-full rounded-lg border border-clinical-border bg-white px-3 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-950"
+                    >
+                      <option value="">Todas las especialidades</option>
+                      {specialties.map((s) => (
+                        <option key={s.id_especialidad} value={s.id_especialidad}>
+                          {s.nombre}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label htmlFor="pub-prof" className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      Profesional
+                    </label>
+                    <select
+                      id="pub-prof"
+                      value={selectedProfId}
+                      onChange={(e) => setSelectedProfId(e.target.value)}
+                      className="mt-1.5 w-full rounded-lg border border-clinical-border bg-white px-3 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-950"
+                    >
+                      <option value="">Cualquier profesional disponible</option>
+                      {filteredProfs.map((p) => (
+                        <option key={p.id_usuario} value={p.id_usuario}>
+                          {p.nombre_completo} · Mat. {p.numero_matricula}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex justify-between pt-2">
+                <button
+                  type="button"
+                  onClick={() => setStep(1)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-clinical-border px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200"
+                >
+                  <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                  Volver
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStep(3)}
+                  className="inline-flex items-center gap-2 rounded-lg bg-clinical-teal px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800 dark:bg-teal-600"
+                >
+                  Ver Horarios Disponibles
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* STEP 3 */}
+          {step === 3 && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-base font-semibold text-slate-900 dark:text-slate-50">
+                  Seleccioná un horario libre (bloqueo temporal 05:00 min)
+                </h2>
+                <div className="flex items-center gap-2">
+                  <label htmlFor="pub-from" className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                    Desde
+                  </label>
+                  <input
+                    id="pub-from"
+                    type="date"
+                    min={todayIsoDate()}
+                    value={fromDate}
+                    onChange={(e) => setFromDate(e.target.value)}
+                    className="rounded-lg border border-clinical-border bg-white px-3 py-1.5 text-xs tabular-nums dark:border-slate-700 dark:bg-slate-950"
+                  />
+                </div>
+              </div>
+
+              {loadingSlots ? (
+                <PanelSkeleton lines={5} />
+              ) : slots.length === 0 ? (
+                <div className="rounded-lg border border-clinical-border bg-slate-50 p-8 text-center dark:border-slate-800 dark:bg-slate-950/50">
+                  <Calendar className="mx-auto h-7 w-7 text-slate-400" aria-hidden="true" />
+                  <p className="mt-2 text-sm font-semibold text-slate-800 dark:text-slate-100">
+                    Sin horarios libres en los próximos 14 días para este filtro
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Probá cambiando la fecha de inicio o seleccionando otra especialidad/médico.
+                  </p>
+                </div>
+              ) : (
+                <div className="grid max-h-[380px] gap-2.5 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3">
+                  {slots.map((s) => {
+                    const isHolding = holdingSlot === s.fecha_hora_inicio;
+                    return (
+                      <button
+                        key={`${s.id_profesional}-${s.fecha_hora_inicio}`}
+                        type="button"
+                        disabled={Boolean(holdingSlot)}
+                        onClick={() => void handleSelectSlot(s)}
+                        className="rounded-lg border border-clinical-border p-3 text-left transition hover:border-clinical-teal hover:bg-teal-50/60 disabled:opacity-60 dark:border-slate-700 dark:hover:border-teal-500 dark:hover:bg-teal-950/40"
+                      >
+                        <div className="flex items-center justify-between text-xs font-semibold text-clinical-teal dark:text-teal-300">
+                          <span>{formatDateAR(s.fecha_hora_inicio)}</span>
+                          <span className="font-mono text-sm font-bold tabular-nums">
+                            {formatTimeAR(s.fecha_hora_inicio)}
+                          </span>
+                        </div>
+                        <div className="mt-1 text-xs font-medium text-slate-900 dark:text-slate-100">
+                          {s.profesional_nombre}
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                          {s.especialidad} · {isHolding ? "Bloqueando..." : `${s.duracion_minutos} min`}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div className="flex justify-start pt-2">
+                <button
+                  type="button"
+                  onClick={() => setStep(2)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-clinical-border px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200"
+                >
+                  <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                  Cambiar médico / especialidad
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* STEP 4: Optional Attachment (RF-07) + Prominent Omitir Button */}
+          {step === 4 && heldTurno && (
+            <div className="space-y-5">
+              <div>
+                <h2 className="text-base font-semibold text-slate-900 dark:text-slate-50">
+                  Adjuntar Orden Médica o Carnet (Opcional)
+                </h2>
+                <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+                  Podés subir una foto o PDF de tu orden/carnet para agilizar la admisión, u omitir este paso y confirmar directamente.
+                </p>
+              </div>
+
+              <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-clinical-border bg-slate-50/70 px-6 py-8 text-center transition hover:border-clinical-teal dark:border-slate-700 dark:bg-slate-950/40">
+                <Upload className="h-7 w-7 text-clinical-teal dark:text-teal-400" aria-hidden="true" />
+                <span className="mt-2 text-sm font-semibold text-slate-800 dark:text-slate-100">
+                  {attachmentFile ? attachmentFile.name : "Seleccionar archivo JPG, PNG o PDF (máx. 10 MB)"}
+                </span>
+                <span className="mt-1 text-xs text-slate-500">
+                  Almacenamiento privado cifrado · Solo visible para Recepción (RN-05)
+                </span>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,application/pdf"
+                  onChange={handleFilePick}
+                  className="sr-only"
+                />
+              </label>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-clinical-border pt-4 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setStep(3)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-clinical-border px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200"
+                >
+                  <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                  Elegir otro horario
+                </button>
+
+                <div className="flex flex-wrap gap-2.5">
+                  <button
+                    type="button"
+                    disabled={confirming || ttlSeconds <= 0}
+                    onClick={() => void handleFinalizeBooking(true)}
+                    className="rounded-lg border border-clinical-teal bg-white px-4 py-2 text-sm font-semibold text-clinical-teal hover:bg-teal-50 disabled:opacity-50 dark:border-teal-500 dark:bg-slate-900 dark:text-teal-300"
+                  >
+                    {confirming ? "Confirmando..." : "Omitir y Confirmar Turno"}
+                  </button>
+                  {attachmentFile && (
+                    <button
+                      type="button"
+                      disabled={confirming || ttlSeconds <= 0}
+                      onClick={() => void handleFinalizeBooking(false)}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-clinical-teal px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50 dark:bg-teal-600"
+                    >
+                      <Paperclip className="h-4 w-4" aria-hidden="true" />
+                      {confirming ? "Subiendo y confirmando..." : "Subir Adjunto y Confirmar"}
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* STEP 5: Confirmation Voucher + Live RN-06 Cancel Action */}
+          {step === 5 && confirmedTurno && (
+            <div className="space-y-5">
+              <div className="flex items-start gap-3 rounded-xl border border-teal-200 bg-teal-50 p-5 dark:border-teal-800 dark:bg-teal-950/40">
+                <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-clinical-teal dark:text-teal-300" aria-hidden="true" />
+                <div>
+                  <h2 className="text-base font-bold text-teal-950 dark:text-teal-100">
+                    ¡Turno confirmado correctamente!
+                  </h2>
+                  <p className="mt-1 text-sm text-teal-900 dark:text-teal-200">
+                    Tu reserva quedó registrada en tiempo real. Guardá este comprobante.
+                  </p>
+                </div>
+              </div>
+
+              <dl className="grid gap-3 rounded-xl border border-clinical-border bg-slate-50/70 p-5 text-sm dark:border-slate-800 dark:bg-slate-950/40 sm:grid-cols-2">
+                <div>
+                  <dt className="text-xs text-slate-500">Paciente</dt>
+                  <dd className="font-semibold">
+                    {confirmedTurno.paciente_nombre} (DNI {confirmedTurno.paciente_dni})
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-slate-500">Fecha y Hora</dt>
+                  <dd className="font-mono font-bold tabular-nums text-clinical-teal dark:text-teal-300">
+                    {formatDateTimeAR(confirmedTurno.fecha_hora_inicio)}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-slate-500">Profesional y Especialidad</dt>
+                  <dd className="font-semibold">
+                    {confirmedTurno.profesional_nombre} · {confirmedTurno.especialidad_nombre ?? "Consulta"}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-slate-500">Canal / Adjunto</dt>
+                  <dd>
+                    Web · {attachmentUploadedName ? attachmentUploadedName : "Omitió adjunto"}
+                  </dd>
+                </div>
+              </dl>
+
+              {cancelResult && (
+                <div
+                  role="status"
+                  className={`flex items-start gap-2.5 rounded-lg border px-4 py-3 text-sm ${
+                    cancelResult.cancelled_automatically
+                      ? "border-slate-200 bg-slate-50 text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                      : "border-amber-300 bg-clinical-amber-soft text-amber-950 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-100"
+                  }`}
+                >
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{cancelResult.detail}</span>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-clinical-border pt-4 dark:border-slate-800">
+                {!cancelResult && (
+                  <button
+                    type="button"
+                    disabled={cancelling}
+                    onClick={() => void handleCancelBookedTurno()}
+                    className="rounded-lg border border-red-200 bg-clinical-danger-soft px-3.5 py-2 text-xs font-semibold text-clinical-danger hover:bg-red-100 disabled:opacity-60 dark:border-red-800 dark:bg-red-950/50 dark:text-red-200"
+                  >
+                    {cancelling ? "Evaluando RN-06..." : "Cancelar este turno (Evaluar RN-06)"}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={resetAll}
+                  className="rounded-lg bg-clinical-teal px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800 dark:bg-teal-600"
+                >
+                  Reservar otro turno
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
+      </main>
+    </div>
+  );
+}

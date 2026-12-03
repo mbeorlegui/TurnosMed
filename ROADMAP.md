@@ -134,20 +134,20 @@
 ---
 
 ## Fase 8 · Frontend Completo con Segregación de Roles y UX/UI (Diagrama 5 + Nielsen)
-- [ ] Pantalla de **Login**, verificación **2FA diario**, cambio forzado por **contraseña vencida** y modal de **aviso de inactividad a los 28 min** + cierre automático a los 30 min (con autoguardado si es médico).
-- [ ] **Panel Recepcionista:**
-  - [ ] Menú izquierdo: `Agenda y Sala de Espera`, `Derivaciones WhatsApp` (con badge contador), `Padrón de Pacientes`, `[+ Agregar Paciente]`.
-  - [ ] Agenda diaria filtrable por médico, `[+ Turno]`, `[+ Sobreturno (RN-01)]`, `[Cancelar Jornada (H-03)]`, tabla en vivo y acciones operativas.
-  - [ ] Panel de Sala de Espera (con acceso a adjuntos `ADMINISTRATIVO`) y Bandeja Handoff WA (`[Tomar Caso]` con contexto pre-cargado y alerta `< 24h`).
-- [ ] **Visor Médico (HCE):**
-  - [ ] Menú lateral persistente durante la consulta (`Mi Agenda y Sala de Espera`, `Pacientes`, `[+ Agregar Paciente]`, sin `Derivaciones WhatsApp`).
-  - [ ] **Banner superior fijo** de alerta de alergias activas (destacando `GRAVE_ANAFILAXIA`).
-  - [ ] Vistas de Perfil Basal (Alergias, Antecedentes, Medicación Habitual, Estudios Clínicos PDF), editor de evolución con indicador de borrador automático, `[Cerrar Inmutable]` y listado de previas con `[+ Adenda]`.
-- [ ] **Panel Administrador (Estrictamente Técnico — Sin Acceso a Pacientes):**
-  - [ ] Menú exclusivo: `Usuarios y Matrículas`, `Configuración Bot (LLM / Reglas)`, `Reglas y Seguridad / Backups`, `Auditoría (Sin Pacientes)`.
-  - [ ] Controles editables: Motor (`Reglas`/`LLM`), Modo operación, Ventana cancelación `RN-06`, Recordatorios, Vencimiento de contraseñas, Timeout 30m, 2FA diario, Backup automático/manual y Modos 1 y 2 de restauración.
-- [ ] **Portal Público Web de Reservas** (5 pasos: DNI/teléfono → Especialidad/Médico → Horario con contador visible `TTL 05:00` → Adjunto opcional con botón `Omitir` → Confirmación) + **Simulador/Chat WhatsApp** conectado al orquestador real.
-- [ ] Verificar cumplimiento de **≥ 5 Heurísticas de Nielsen** (visibilidad de estado/loading IA, coincidencia con el mundo real sin errores crudos, control y libertad para cancelar/reiniciar, prevención de errores en frontend, mensajes claros de error ante caídas/límites).
+- [x] Pantalla de **Login**, verificación **2FA diario**, cambio forzado por **contraseña vencida** y modal de **aviso de inactividad a los 28 min** + cierre automático a los 30 min (con autoguardado si es médico).
+- [x] **Panel Recepcionista:**
+  - [x] Menú izquierdo: `Agenda y Sala de Espera`, `Derivaciones WhatsApp` (con badge contador), `Padrón de Pacientes`, `[+ Agregar Paciente]`.
+  - [x] Agenda diaria filtrable por médico, `[+ Turno]`, `[+ Sobreturno (RN-01)]`, `[Cancelar Jornada (H-03)]`, tabla en vivo y acciones operativas.
+  - [x] Panel de Sala de Espera (con acceso a adjuntos `ADMINISTRATIVO`) y Bandeja Handoff WA (`[Tomar Caso]` con contexto pre-cargado y alerta `< 24h`).
+- [x] **Visor Médico (HCE):**
+  - [x] Menú lateral persistente durante la consulta (`Mi Agenda y Sala de Espera`, `Pacientes`, `[+ Agregar Paciente]`, sin `Derivaciones WhatsApp`).
+  - [x] **Banner superior fijo** de alerta de alergias activas (destacando `GRAVE_ANAFILAXIA`).
+  - [x] Vistas de Perfil Basal (Alergias, Antecedentes, Medicación Habitual, Estudios Clínicos PDF), editor de evolución con indicador de borrador automático, `[Cerrar Inmutable]` y listado de previas con `[+ Adenda]`.
+- [x] **Panel Administrador (Estrictamente Técnico — Sin Acceso a Pacientes):**
+  - [x] Menú exclusivo: `Usuarios y Matrículas`, `Configuración Bot (LLM / Reglas)`, `Reglas y Seguridad / Backups`, `Auditoría (Sin Pacientes)`.
+  - [x] Controles editables: Motor (`Reglas`/`LLM`), Modo operación, Ventana cancelación `RN-06`, Recordatorios, Vencimiento de contraseñas, Timeout 30m, 2FA diario, Backup automático/manual y Modos 1 y 2 de restauración.
+- [x] **Portal Público Web de Reservas** (5 pasos: DNI/teléfono → Especialidad/Médico → Horario con contador visible `TTL 05:00` → Adjunto opcional con botón `Omitir` → Confirmación) + **Simulador/Chat WhatsApp** conectado al orquestador real.
+- [x] Verificar cumplimiento de **≥ 5 Heurísticas de Nielsen** (visibilidad de estado/loading IA, coincidencia con el mundo real sin errores crudos, control y libertad para cancelar/reiniciar, prevención de errores en frontend, mensajes claros de error ante caídas/límites).
 
 ---
 

@@ -1,0 +1,888 @@
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useNavigate } from "react-router-dom";
+import {
+  AlertCircle,
+  AlertTriangle,
+  CalendarOff,
+  CalendarPlus,
+  CheckCircle2,
+  ClipboardList,
+  Clock,
+  Paperclip,
+  Plus,
+  RefreshCw,
+  Stethoscope,
+  UserCheck,
+} from "lucide-react";
+
+import { PanelSkeleton, TableSkeleton } from "../../components/Skeleton";
+import { TurnoStatusPill } from "../../components/StatusPill";
+import { useAuth } from "../../context/AuthContext";
+import {
+  apiCancelProfessionalDay,
+  apiCreateInternalAppointment,
+  apiGetWaitingRoom,
+  apiListAppointments,
+  apiListPatients,
+  apiPublicProfessionals,
+  apiTransitionAppointment,
+  apiWaitingRoomAction,
+} from "../../lib/api";
+import { formatTimeAR, todayIsoDate } from "../../lib/format";
+import type {
+  CancelDayResponse,
+  PacienteResponse,
+  ProfesionalPublicResponse,
+  TurnoResponse,
+  WaitingRoomResponse,
+} from "../../types/api";
+import { AdminAttachmentsDrawer } from "./AdminAttachmentsDrawer";
+
+interface ReceptionAgendaViewProps {
+  doctorOnlyMode?: boolean;
+  refreshSignal?: number;
+}
+
+export function ReceptionAgendaView({
+  doctorOnlyMode = false,
+  refreshSignal = 0,
+}: ReceptionAgendaViewProps) {
+  const { token, user } = useAuth();
+  const navigate = useNavigate();
+
+  const [selectedDate, setSelectedDate] = useState(todayIsoDate);
+  const [selectedProfId, setSelectedProfId] = useState<string>(
+    doctorOnlyMode && user ? user.id_usuario : ""
+  );
+  const [professionals, setProfessionals] = useState<ProfesionalPublicResponse[]>([]);
+  const [patients, setPatients] = useState<PacienteResponse[]>([]);
+  const [appointments, setAppointments] = useState<TurnoResponse[]>([]);
+  const [waitingRoom, setWaitingRoom] = useState<WaitingRoomResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  // Inline creation panels (Turno / Sobreturno RN-01 / Cancelar Jornada H-03)
+  const [activePanel, setActivePanel] = useState<"NONE" | "TURNO" | "SOBRETURNO" | "CANCEL_DAY">("NONE");
+  const [newTurno, setNewTurno] = useState({
+    id_paciente: "",
+    id_profesional: doctorOnlyMode && user ? user.id_usuario : "",
+    id_especialidad: "",
+    hora: "10:00",
+    duracion_minutos: 30,
+    observaciones: "",
+  });
+  const [cancelDayForm, setCancelDayForm] = useState({
+    id_profesional: doctorOnlyMode && user ? user.id_usuario : "",
+    fecha: todayIsoDate(),
+    motivo: "Ausencia imprevista del profesional",
+  });
+  const [cancelDayResult, setCancelDayResult] = useState<CancelDayResponse | null>(null);
+  const [submittingPanel, setSubmittingPanel] = useState(false);
+
+  const [attContext, setAttContext] = useState<{
+    patientId: string;
+    patientName: string;
+    turnoId?: string;
+  } | null>(null);
+
+  const isMedico = user?.rol === "MEDICO";
+  const canReadHce = isMedico || Boolean(user?.permiso_hce_especial);
+
+  const loadData = useCallback(async () => {
+    if (!token) return;
+    setLoading(true);
+    setError(null);
+    const profFilter = doctorOnlyMode && user ? user.id_usuario : selectedProfId || undefined;
+    try {
+      const [profs, pats, appts, wr] = await Promise.all([
+        apiPublicProfessionals(),
+        apiListPatients(token, { limit: 100 }),
+        apiListAppointments(token, { fecha: selectedDate, id_profesional: profFilter }),
+        apiGetWaitingRoom(token, { fecha: selectedDate, id_profesional: profFilter }),
+      ]);
+      setProfessionals(profs);
+      setPatients(pats);
+      setAppointments(appts);
+      setWaitingRoom(wr);
+
+      if (!doctorOnlyMode && profs.length > 0) {
+        setNewTurno((prev) =>
+          prev.id_profesional
+            ? prev
+            : {
+                ...prev,
+                id_profesional: profs[0].id_usuario,
+                id_especialidad: profs[0].especialidades[0]?.id_especialidad ?? "",
+              }
+        );
+        setCancelDayForm((prev) =>
+          prev.id_profesional ? prev : { ...prev, id_profesional: profs[0].id_usuario }
+        );
+      } else if (doctorOnlyMode && user) {
+        const selfProf = profs.find((p) => p.id_usuario === user.id_usuario);
+        setNewTurno((prev) => ({
+          ...prev,
+          id_profesional: user.id_usuario,
+          id_especialidad: prev.id_especialidad || selfProf?.especialidades[0]?.id_especialidad || "",
+        }));
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo sincronizar la agenda del día.");
+    } finally {
+      setLoading(false);
+    }
+  }, [token, selectedDate, selectedProfId, doctorOnlyMode, user]);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData, refreshSignal]);
+
+  const handleWaitingAction = async (
+    turnoId: string,
+    action: "check-in" | "call" | "no-show" | "finish"
+  ) => {
+    if (!token) return;
+    setBusyId(turnoId);
+    setError(null);
+    setSuccessMsg(null);
+    try {
+      await apiWaitingRoomAction(token, turnoId, action);
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo actualizar el estado del turno.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleQuickTransition = async (turnoId: string, estado: "CONFIRMADO" | "CANCELADO") => {
+    if (!token) return;
+    setBusyId(turnoId);
+    setError(null);
+    setSuccessMsg(null);
+    try {
+      await apiTransitionAppointment(token, turnoId, estado);
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo cambiar el estado del turno.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleCreateAppointment = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!token) return;
+    if (!newTurno.id_paciente || !newTurno.id_profesional) {
+      setError("Seleccioná un paciente y un profesional para asignar el turno.");
+      return;
+    }
+
+    setSubmittingPanel(true);
+    setError(null);
+    setSuccessMsg(null);
+    try {
+      const isoStart = `${selectedDate}T${newTurno.hora}:00-03:00`;
+      const created = await apiCreateInternalAppointment(token, {
+        id_paciente: newTurno.id_paciente,
+        id_profesional: newTurno.id_profesional,
+        id_especialidad: newTurno.id_especialidad || null,
+        fecha_hora_inicio: isoStart,
+        duracion_minutos: Number(newTurno.duracion_minutos) || 30,
+        es_sobreturno: activePanel === "SOBRETURNO",
+        estado_inicial: "RESERVADO",
+        observaciones: newTurno.observaciones.trim() || null,
+      });
+      setSuccessMsg(
+        created.es_sobreturno
+          ? `Sobreturno (RN-01) registrado para ${created.paciente_nombre} a las ${formatTimeAR(created.fecha_hora_inicio)}.`
+          : `Turno registrado para ${created.paciente_nombre} a las ${formatTimeAR(created.fecha_hora_inicio)}.`
+      );
+      setActivePanel("NONE");
+      setNewTurno((prev) => ({ ...prev, observaciones: "" }));
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo crear el turno.");
+    } finally {
+      setSubmittingPanel(false);
+    }
+  };
+
+  const handleCancelDay = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!token || !cancelDayForm.id_profesional) return;
+    setSubmittingPanel(true);
+    setError(null);
+    setCancelDayResult(null);
+    try {
+      const res = await apiCancelProfessionalDay(token, cancelDayForm);
+      setCancelDayResult(res);
+      setSuccessMsg(
+        `Jornada cancelada (H-03): ${res.turnos_afectados} turno(s) pasados a REPROGRAMACION_PENDIENTE con aviso prioritario a WhatsApp.`
+      );
+      setActivePanel("NONE");
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo cancelar la jornada.");
+    } finally {
+      setSubmittingPanel(false);
+    }
+  };
+
+  const openHce = (patientId: string) => {
+    navigate(isMedico ? `/medico/hce/${patientId}` : `/recepcion/hce/${patientId}`);
+  };
+
+  const selectedProfObj = professionals.find((p) => p.id_usuario === newTurno.id_profesional);
+
+  return (
+    <div className="mx-auto max-w-[1400px] space-y-5 p-4 sm:p-6">
+      {/* Header & Global Operational Actions (Design.md §9.1 / §9.2) */}
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-clinical-border pb-4 dark:border-slate-800">
+        <div>
+          <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
+            {doctorOnlyMode ? "Mi Agenda y Sala de Espera" : "Agenda del Día y Control de Turnos"}
+          </h1>
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+            {doctorOnlyMode
+              ? "Turnos programados, pacientes esperando en sala y acceso directo a la Historia Clínica."
+              : "Control en vivo de turnos multicanal, sobreturnos exclusivos (RN-01) y Sala de Espera."}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setActivePanel((p) => (p === "TURNO" ? "NONE" : "TURNO"))}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-clinical-teal px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500"
+          >
+            <CalendarPlus className="h-3.5 w-3.5" aria-hidden="true" />
+            + Turno
+          </button>
+          <button
+            type="button"
+            onClick={() => setActivePanel((p) => (p === "SOBRETURNO" ? "NONE" : "SOBRETURNO"))}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-clinical-amber-soft px-3.5 py-2 text-xs font-semibold text-clinical-amber hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-200 dark:hover:bg-amber-950"
+          >
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            + Sobreturno (RN-01)
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setCancelDayForm((f) => ({ ...f, fecha: selectedDate }));
+              setActivePanel((p) => (p === "CANCEL_DAY" ? "NONE" : "CANCEL_DAY"));
+            }}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-clinical-danger-soft px-3.5 py-2 text-xs font-semibold text-clinical-danger hover:bg-red-100 dark:border-red-800 dark:bg-red-950/50 dark:text-red-200 dark:hover:bg-red-950"
+          >
+            <CalendarOff className="h-3.5 w-3.5" aria-hidden="true" />
+            Cancelar Jornada (H-03)
+          </button>
+        </div>
+      </div>
+
+      {/* Filters bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-2">
+            <label htmlFor="agenda-date" className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+              Fecha
+            </label>
+            <input
+              id="agenda-date"
+              type="date"
+              value={selectedDate}
+              onChange={(e) => setSelectedDate(e.target.value)}
+              className="rounded-lg border border-clinical-border bg-white px-3 py-1.5 text-sm tabular-nums text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+            />
+          </div>
+
+          {!doctorOnlyMode && (
+            <div className="flex items-center gap-2">
+              <label htmlFor="agenda-prof" className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                Profesional
+              </label>
+              <select
+                id="agenda-prof"
+                value={selectedProfId}
+                onChange={(e) => setSelectedProfId(e.target.value)}
+                className="rounded-lg border border-clinical-border bg-white px-3 py-1.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              >
+                <option value="">Todos los Médicos</option>
+                {professionals.map((p) => (
+                  <option key={p.id_usuario} value={p.id_usuario}>
+                    {p.nombre_completo} ({p.numero_matricula})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => void loadData()}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-clinical-border bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden="true" />
+          Sincronizar
+        </button>
+      </div>
+
+      {/* Feedback alerts */}
+      {error && (
+        <div
+          role="alert"
+          className="flex items-start gap-2.5 rounded-lg border border-red-200 bg-clinical-danger-soft px-4 py-3 text-sm text-clinical-danger dark:border-red-800 dark:bg-red-950/60 dark:text-red-200"
+        >
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {successMsg && (
+        <div
+          role="status"
+          className="flex items-start gap-2.5 rounded-lg border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-900 dark:border-teal-800 dark:bg-teal-950/60 dark:text-teal-200"
+        >
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{successMsg}</span>
+        </div>
+      )}
+
+      {cancelDayResult && cancelDayResult.notificaciones_prioritarias.length > 0 && (
+        <div className="rounded-xl border border-amber-200 bg-clinical-amber-soft p-4 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+          <div className="font-semibold">
+            Notificaciones prioritarias H-03 generadas ({cancelDayResult.turnos_afectados} pacientes):
+          </div>
+          <ul className="mt-2 space-y-1">
+            {cancelDayResult.notificaciones_prioritarias.map((n) => (
+              <li key={n.id_turno}>
+                <span className="font-semibold">{n.paciente_nombre}</span> ({n.telefono_whatsapp}):{" "}
+                {n.mensaje_whatsapp_enviado}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* Inline Turno / Sobreturno Form */}
+      {(activePanel === "TURNO" || activePanel === "SOBRETURNO") && (
+        <form
+          onSubmit={(e) => void handleCreateAppointment(e)}
+          className={`rounded-xl border bg-white p-5 shadow-sm dark:bg-slate-900 ${
+            activePanel === "SOBRETURNO"
+              ? "border-amber-300 dark:border-amber-700"
+              : "border-clinical-teal/40 dark:border-teal-800"
+          }`}
+        >
+          <div className="flex items-center justify-between border-b border-clinical-border pb-3 dark:border-slate-800">
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-50">
+              {activePanel === "SOBRETURNO"
+                ? "Asignar Sobreturno Exclusivo (RN-01 — permite solapamiento controlado)"
+                : "Asignar Turno Programado"}
+            </h2>
+            <button
+              type="button"
+              onClick={() => setActivePanel("NONE")}
+              className="text-xs font-medium text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+            >
+              Cerrar
+            </button>
+          </div>
+
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                Paciente *
+              </label>
+              <select
+                required
+                value={newTurno.id_paciente}
+                onChange={(e) => setNewTurno((f) => ({ ...f, id_paciente: e.target.value }))}
+                className="mt-1 w-full rounded-md border border-clinical-border bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+              >
+                <option value="">Seleccionar paciente...</option>
+                {patients.map((p) => (
+                  <option key={p.id_paciente} value={p.id_paciente}>
+                    {p.nombre_completo} (DNI {p.dni})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                Profesional *
+              </label>
+              <select
+                required
+                disabled={doctorOnlyMode}
+                value={newTurno.id_profesional}
+                onChange={(e) => {
+                  const prof = professionals.find((p) => p.id_usuario === e.target.value);
+                  setNewTurno((f) => ({
+                    ...f,
+                    id_profesional: e.target.value,
+                    id_especialidad: prof?.especialidades[0]?.id_especialidad ?? "",
+                  }));
+                }}
+                className="mt-1 w-full rounded-md border border-clinical-border bg-white px-3 py-2 text-sm disabled:opacity-70 dark:border-slate-700 dark:bg-slate-950"
+              >
+                {professionals.map((p) => (
+                  <option key={p.id_usuario} value={p.id_usuario}>
+                    {p.nombre_completo}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                Especialidad
+              </label>
+              <select
+                value={newTurno.id_especialidad}
+                onChange={(e) => setNewTurno((f) => ({ ...f, id_especialidad: e.target.value }))}
+                className="mt-1 w-full rounded-md border border-clinical-border bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+              >
+                {(selectedProfObj?.especialidades ?? []).map((esp) => (
+                  <option key={esp.id_especialidad} value={esp.id_especialidad}>
+                    {esp.nombre}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                Hora ({selectedDate}) *
+              </label>
+              <input
+                type="time"
+                required
+                value={newTurno.hora}
+                onChange={(e) => setNewTurno((f) => ({ ...f, hora: e.target.value }))}
+                className="mt-1 w-full rounded-md border border-clinical-border bg-white px-3 py-2 text-sm tabular-nums dark:border-slate-700 dark:bg-slate-950"
+              />
+            </div>
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+            <input
+              type="text"
+              placeholder="Observaciones operativas (opcional)"
+              value={newTurno.observaciones}
+              onChange={(e) => setNewTurno((f) => ({ ...f, observaciones: e.target.value }))}
+              className="flex-1 min-w-[240px] rounded-md border border-clinical-border bg-white px-3 py-1.5 text-sm dark:border-slate-700 dark:bg-slate-950"
+            />
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setActivePanel("NONE")}
+                className="rounded-md border border-clinical-border px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={submittingPanel}
+                className="rounded-md bg-clinical-teal px-4 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-60 dark:bg-teal-600"
+              >
+                {submittingPanel
+                  ? "Registrando..."
+                  : activePanel === "SOBRETURNO"
+                    ? "Confirmar Sobreturno"
+                    : "Confirmar Turno"}
+              </button>
+            </div>
+          </div>
+        </form>
+      )}
+
+      {/* Inline Cancel Day H-03 Form */}
+      {activePanel === "CANCEL_DAY" && (
+        <form
+          onSubmit={(e) => void handleCancelDay(e)}
+          className="rounded-xl border border-red-300 bg-clinical-danger-soft/60 p-5 dark:border-red-800 dark:bg-red-950/30"
+        >
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-clinical-danger dark:text-red-300" aria-hidden="true" />
+            <div className="flex-1">
+              <h2 className="text-sm font-bold text-clinical-danger dark:text-red-200">
+                Cancelar Jornada por Imprevisto (H-03)
+              </h2>
+              <p className="mt-1 text-xs text-slate-700 dark:text-slate-300">
+                Bloquea toda la jornada del profesional, pasa los turnos activos a{" "}
+                <strong>REPROGRAMACION_PENDIENTE</strong> y genera tickets prioritarios con aviso WhatsApp.
+              </p>
+
+              <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
+                    Profesional
+                  </label>
+                  <select
+                    required
+                    disabled={doctorOnlyMode}
+                    value={cancelDayForm.id_profesional}
+                    onChange={(e) =>
+                      setCancelDayForm((f) => ({ ...f, id_profesional: e.target.value }))
+                    }
+                    className="mt-1 w-full rounded-md border border-clinical-border bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+                  >
+                    {professionals.map((p) => (
+                      <option key={p.id_usuario} value={p.id_usuario}>
+                        {p.nombre_completo}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
+                    Fecha afectada
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={cancelDayForm.fecha}
+                    onChange={(e) => setCancelDayForm((f) => ({ ...f, fecha: e.target.value }))}
+                    className="mt-1 w-full rounded-md border border-clinical-border bg-white px-3 py-2 text-sm tabular-nums dark:border-slate-700 dark:bg-slate-950"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
+                    Motivo del imprevisto
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    minLength={4}
+                    value={cancelDayForm.motivo}
+                    onChange={(e) => setCancelDayForm((f) => ({ ...f, motivo: e.target.value }))}
+                    className="mt-1 w-full rounded-md border border-clinical-border bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+                  />
+                </div>
+              </div>
+
+              <div className="mt-4 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setActivePanel("NONE")}
+                  className="rounded-md border border-clinical-border bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                >
+                  Descartar
+                </button>
+                <button
+                  type="submit"
+                  disabled={submittingPanel}
+                  className="rounded-md bg-clinical-danger px-4 py-1.5 text-xs font-semibold text-white hover:bg-red-800 disabled:opacity-60"
+                >
+                  {submittingPanel ? "Ejecutando H-03..." : "Confirmar Cancelación de Jornada"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </form>
+      )}
+
+      {/* Main Split: Appointments Table + Live Waiting Room */}
+      <div className="grid gap-5 xl:grid-cols-12">
+        {/* Appointments Table */}
+        <section className="overflow-hidden rounded-xl border border-clinical-border bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 xl:col-span-8">
+          <div className="flex items-center justify-between border-b border-clinical-border px-4 py-3 dark:border-slate-800">
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              Turnos del {selectedDate} ({appointments.length})
+            </h2>
+          </div>
+
+          {loading ? (
+            <TableSkeleton rows={6} cols={5} />
+          ) : appointments.length === 0 ? (
+            <div className="p-10 text-center">
+              <Clock className="mx-auto h-7 w-7 text-slate-400" aria-hidden="true" />
+              <p className="mt-2 text-sm font-semibold text-slate-800 dark:text-slate-100">
+                Sin turnos para esta fecha y filtro
+              </p>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                Cambiá la fecha o asigná un nuevo turno desde los botones superiores.
+              </p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-left text-sm">
+                <thead>
+                  <tr className="border-b border-clinical-border bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-600 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-400">
+                    <th className="px-3.5 py-2.5">Hora</th>
+                    <th className="px-3.5 py-2.5">Paciente / DNI</th>
+                    <th className="px-3.5 py-2.5">Médico / Canal</th>
+                    <th className="px-3.5 py-2.5">Estado</th>
+                    <th className="px-3.5 py-2.5 text-right">Acción Operativa</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-clinical-border dark:divide-slate-800">
+                  {appointments.map((t) => {
+                    const isBusy = busyId === t.id_turno;
+                    return (
+                      <tr key={t.id_turno} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                        <td className="px-3.5 py-3 align-top">
+                          <div className="font-mono text-sm font-bold tabular-nums text-slate-900 dark:text-slate-100">
+                            {formatTimeAR(t.fecha_hora_inicio)}
+                          </div>
+                          {t.es_sobreturno && (
+                            <span className="mt-1 inline-block rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-amber-900 dark:bg-amber-950 dark:text-amber-300">
+                              Sobreturno
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-3.5 py-3 align-top">
+                          <div className="font-medium text-slate-900 dark:text-slate-100">
+                            {t.paciente_nombre}
+                          </div>
+                          <div className="font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400">
+                            DNI {t.paciente_dni}
+                          </div>
+                        </td>
+                        <td className="px-3.5 py-3 align-top">
+                          <div className="text-xs font-medium text-slate-800 dark:text-slate-200">
+                            {t.profesional_nombre}
+                          </div>
+                          <div className="text-xs text-slate-500 dark:text-slate-400">
+                            {t.especialidad_nombre ?? "Consulta"} · {t.canal_origen}
+                          </div>
+                        </td>
+                        <td className="px-3.5 py-3 align-top">
+                          <TurnoStatusPill estado={t.estado} />
+                        </td>
+                        <td className="px-3.5 py-3 align-top">
+                          <div className="flex flex-wrap justify-end gap-1.5">
+                            {(t.estado === "RESERVADO" || t.estado === "CONFIRMADO") && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => void handleWaitingAction(t.id_turno, "check-in")}
+                                className="rounded-md bg-clinical-teal px-2.5 py-1 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 dark:bg-teal-600"
+                              >
+                                Marcar Llegada
+                              </button>
+                            )}
+                            {t.estado === "RESERVADO" && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => void handleQuickTransition(t.id_turno, "CONFIRMADO")}
+                                className="rounded-md border border-clinical-border px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                              >
+                                Confirmar
+                              </button>
+                            )}
+                            {t.estado === "EN_SALA_DE_ESPERA" && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => void handleWaitingAction(t.id_turno, "call")}
+                                className="rounded-md bg-indigo-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                              >
+                                Pasar a Atención
+                              </button>
+                            )}
+                            {t.estado === "EN_ATENCION" && isMedico && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => void handleWaitingAction(t.id_turno, "finish")}
+                                className="rounded-md bg-emerald-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+                              >
+                                Finalizar
+                              </button>
+                            )}
+                            {canReadHce && (
+                              <button
+                                type="button"
+                                onClick={() => openHce(t.id_paciente)}
+                                className="inline-flex items-center gap-1 rounded-md border border-clinical-teal/40 bg-teal-50 px-2 py-1 text-xs font-semibold text-clinical-teal hover:bg-teal-100 dark:border-teal-800 dark:bg-teal-950/50 dark:text-teal-300"
+                              >
+                                <ClipboardList className="h-3 w-3" aria-hidden="true" />
+                                HCE
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setAttContext({
+                                  patientId: t.id_paciente,
+                                  patientName: t.paciente_nombre,
+                                  turnoId: t.id_turno,
+                                })
+                              }
+                              title="Ver adjuntos administrativos"
+                              className="inline-flex items-center gap-1 rounded-md border border-clinical-border px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                            >
+                              <Paperclip className="h-3 w-3" aria-hidden="true" />
+                              Orden
+                            </button>
+                            {(t.estado === "RESERVADO" ||
+                              t.estado === "CONFIRMADO" ||
+                              t.estado === "EN_SALA_DE_ESPERA") && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => void handleWaitingAction(t.id_turno, "no-show")}
+                                className="rounded-md border border-clinical-border px-2 py-1 text-xs font-medium text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800"
+                              >
+                                Ausente
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
+        {/* Live Waiting Room Side Panel (RF-05) */}
+        <aside className="space-y-4 xl:col-span-4">
+          <section className="rounded-xl border border-clinical-border bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex items-center justify-between border-b border-clinical-border px-4 py-3 dark:border-slate-800">
+              <div className="flex items-center gap-2">
+                <UserCheck className="h-4 w-4 text-clinical-teal dark:text-teal-400" aria-hidden="true" />
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  Sala de Espera en Vivo
+                </h2>
+              </div>
+              <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-bold tabular-nums text-sky-900 dark:bg-sky-950 dark:text-sky-200">
+                {waitingRoom?.en_sala_de_espera.length ?? 0} esperando
+              </span>
+            </div>
+
+            {loading || !waitingRoom ? (
+              <PanelSkeleton lines={4} />
+            ) : (
+              <div className="divide-y divide-clinical-border dark:divide-slate-800">
+                {/* Currently in Consultation */}
+                <div className="p-4">
+                  <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-indigo-700 dark:text-indigo-300">
+                    <Stethoscope className="h-3.5 w-3.5" aria-hidden="true" />
+                    En Consultorio ({waitingRoom.en_atencion.length})
+                  </div>
+                  {waitingRoom.en_atencion.length === 0 ? (
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Ningún paciente en consulta actualmente.
+                    </p>
+                  ) : (
+                    <ul className="space-y-2">
+                      {waitingRoom.en_atencion.map((item) => (
+                        <li
+                          key={item.id_turno}
+                          className="rounded-lg border border-indigo-200 bg-indigo-50/60 p-3 dark:border-indigo-900 dark:bg-indigo-950/30"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                                {item.paciente_nombre}
+                              </div>
+                              <div className="text-xs text-slate-600 dark:text-slate-300">
+                                {item.profesional_nombre} · {item.obra_social_prepaga ?? "Particular"}
+                              </div>
+                            </div>
+                            {canReadHce && (
+                              <button
+                                type="button"
+                                onClick={() => openHce(item.id_paciente)}
+                                className="rounded-md bg-clinical-teal px-2.5 py-1 text-xs font-semibold text-white hover:bg-teal-800 dark:bg-teal-600"
+                              >
+                                Abrir HCE
+                              </button>
+                            )}
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                {/* Waiting in Lobby */}
+                <div className="p-4">
+                  <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">
+                    Esperando llamado ({waitingRoom.en_sala_de_espera.length})
+                  </div>
+                  {waitingRoom.en_sala_de_espera.length === 0 ? (
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      No hay pacientes en sala de espera. Marcá "Llegada" en la agenda cuando ingresen.
+                    </p>
+                  ) : (
+                    <ul className="space-y-2.5">
+                      {waitingRoom.en_sala_de_espera.map((item) => (
+                        <li
+                          key={item.id_turno}
+                          className="rounded-lg border border-clinical-border p-3 dark:border-slate-800"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                                {item.paciente_nombre}
+                              </div>
+                              <div className="text-xs text-slate-500 dark:text-slate-400">
+                                Llegó {formatTimeAR(item.hora_llegada_sala)} ·{" "}
+                                <span className="font-semibold tabular-nums text-sky-700 dark:text-sky-300">
+                                  {item.minutos_espera} min espera
+                                </span>
+                              </div>
+                              <div className="text-xs text-slate-500 dark:text-slate-400">
+                                {item.profesional_nombre}
+                              </div>
+                            </div>
+                            <div className="flex flex-col gap-1.5">
+                              <button
+                                type="button"
+                                disabled={busyId === item.id_turno}
+                                onClick={() => void handleWaitingAction(item.id_turno, "call")}
+                                className="rounded-md bg-clinical-teal px-2.5 py-1 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 dark:bg-teal-600"
+                              >
+                                Llamar
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setAttContext({
+                                    patientId: item.id_paciente,
+                                    patientName: item.paciente_nombre,
+                                    turnoId: item.id_turno,
+                                  })
+                                }
+                                className="rounded-md border border-clinical-border px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200"
+                              >
+                                Ver Orden
+                              </button>
+                            </div>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+            )}
+          </section>
+        </aside>
+      </div>
+
+      {attContext && (
+        <AdminAttachmentsDrawer
+          patientId={attContext.patientId}
+          patientName={attContext.patientName}
+          turnoId={attContext.turnoId}
+          onClose={() => setAttContext(null)}
+        />
+      )}
+    </div>
+  );
+}
