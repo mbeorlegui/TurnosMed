@@ -1,6 +1,6 @@
 # TurnosMed — Guía de Despliegue en Producción (Fase 9)
 
-> **Stack confirmado (`grill-me.md`):** **Supabase** (PostgreSQL 16 + Storage S3) + **Render** (Backend FastAPI vía [`render.yaml`](../render.yaml)) + **Vercel** (Frontend React/Vite vía [`frontend/vercel.json`](../frontend/vercel.json)) + **Groq API** (`llama-3.3-70b-versatile`).
+> **Stack de producción:** **Supabase** (PostgreSQL 16 + Storage S3) + **Render** (Backend FastAPI vía [`render.yaml`](../render.yaml)) + **Netlify** (Frontend React/Vite vía [`netlify.toml`](../netlify.toml)) + **Groq API** (`llama-3.3-70b-versatile`).
 
 ---
 
@@ -41,8 +41,8 @@
 3. Configurar las variables `sync: false` en Render:
    - `DATABASE_URL` *(URI de Supabase)*
    - `APP_MASTER_KEY` *(secreto aleatorio de al menos 64 caracteres hexadecimales)*
-   - `CORS_ORIGINS` *(URL de producción de Vercel, ej. `https://turnosmed.vercel.app`)*
-   - `CORS_ORIGIN_REGEX` *(opcional, ej. `https://turnosmed.*\.vercel\.app`)*
+   - `CORS_ORIGINS` *(URL de producción de Netlify, ej. `https://turnosmed-utn.netlify.app`)*
+   - `CORS_ORIGIN_REGEX` *(opcional para Deploy Previews, ej. `https://.*--turnosmed-utn\.netlify\.app`)*
    - `S3_ENDPOINT_URL`, `S3_PUBLIC_ENDPOINT_URL`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`
    - `GROQ_API_KEY`
    - `DEMO_MODE=true` *(habilita OTP visible para cuentas seed y botones de simulación `28m/30m` en auditoría docente)*
@@ -54,19 +54,23 @@
 
 ---
 
-## 4. Desplegar Frontend en Vercel
+## 4. Desplegar Frontend en Netlify (`netlify.toml`)
 
-1. En **Vercel → Add New Project**, importar `mbeorlegui/TurnosMed`.
-2. Configurar:
-   - **Root Directory:** `frontend`
-   - **Framework Preset:** `Vite`
-   - **Build Command:** `npm run build`
-   - **Output Directory:** `dist`
-3. Variables de entorno en Vercel:
-   - `VITE_API_BASE_URL=https://<tu-backend>.onrender.com` *(sin barra final)*
+1. Sitio creado en Netlify: **`turnosmed-utn`** (`https://turnosmed-utn.netlify.app`).
+2. [`netlify.toml`](../netlify.toml) en la raíz del repositorio ya declara automáticamente:
+   - **Base directory:** `frontend`
+   - **Build command:** `npm run build`
+   - **Publish directory:** `dist`
+   - **Node version:** `20`
+   - **Rewrite SPA:** `/* -> /index.html` (`200`) para navegación directa en `/reservar`, `/whatsapp-sim`, `/login`, `/medico/...`, `/admin/...`
+   - **Headers de seguridad:** `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy` y caché inmutable en `/assets/*`.
+3. Variables de entorno en Netlify (**Project configuration → Environment variables**):
+   - `VITE_API_BASE_URL=https://<tu-backend>.onrender.com` *(sin barra final; al modificar cualquier variable `VITE_*` se requiere un redeploy porque se inyectan en build time)*
    - `VITE_DEMO_MODE=true`
-4. [`frontend/vercel.json`](../frontend/vercel.json) ya incluye el `rewrite` SPA (`/(.*) -> /index.html`) para navegación directa en `/reservar`, `/whatsapp-sim`, `/login`, `/medico/...`, `/admin/...`.
-5. Actualizar `CORS_ORIGINS` en Render con el dominio final asignado por Vercel y reiniciar el servicio si hiciera falta.
+4. **CI/CD automático (elegir una sola vía para evitar despliegues duplicados):**
+   - **Opción A (GitHub CD nativo de Netlify):** en el dashboard de `turnosmed-utn` → *Project configuration → Continuous deployment → Link repository* (`mbeorlegui/TurnosMed`, rama `main`). Genera Deploy Previews automáticos en cada PR.
+   - **Opción B (GitHub Actions gated por tests):** el workflow [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) incluye el job `deploy-netlify` tras `security-hygiene`, `backend-ci` y `frontend-ci`. Solo requiere agregar el secreto `NETLIFY_AUTH_TOKEN` (y opcionalmente las variables `VITE_API_BASE_URL` / `NETLIFY_SITE_ID`) en *GitHub → Settings → Secrets and variables → Actions*.
+5. Actualizar `CORS_ORIGINS=https://turnosmed-utn.netlify.app` y `CORS_ORIGIN_REGEX=https://.*--turnosmed-utn\.netlify\.app` en Render y reiniciar el servicio.
 
 ---
 
@@ -77,7 +81,7 @@ Ejecutar desde la raíz del repositorio una vez activos Frontend y Backend:
 ```bash
 python scripts/verify-silicon-evidence.py \
   --backend-url https://<tu-backend>.onrender.com \
-  --frontend-url https://<tu-frontend>.vercel.app \
+  --frontend-url https://turnosmed-utn.netlify.app \
   --output-json docs/silicon-evidence-prod.json
 ```
 
