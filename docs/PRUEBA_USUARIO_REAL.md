@@ -1,0 +1,43 @@
+# TurnosMed — Protocolo y Registro de Prueba con Usuario Real (UX/UI · Fase 9)
+
+> **Propósito:** Cumplir con la Matriz de Evaluación UX/UI de `Entrega_2_N2.docx` (20% de la nota: **≥ 5 heurísticas de Nielsen contrastadas con evidencia real + prueba con usuario real**, documentando hallazgos y ajustes).
+
+---
+
+## 1. Contraste de Heurísticas de Nielsen Implementadas en TurnosMed
+
+| # | Heurística de Nielsen | Evidencia Concreta en la Aplicación | Ruta / Componente |
+| :--- | :--- | :--- | :--- |
+| **1** | **Visibilidad del estado del sistema** | Contador regresivo visible `TTL 05:00` en paso 3/4 de reserva pública; indicador `Enviando / Analizando con IA...` en Simulador WhatsApp; reloj de sesión `30m` con alerta modal a los `28m`; indicador de borrador `BORRADOR_PENDIENTE` y badge contador en `Derivaciones WhatsApp`. | `PublicBookingPage.tsx`, `WhatsAppSimulatorPage.tsx`, `AppShell.tsx`, `MedicalHceView.tsx` |
+| **2** | **Coincidencia entre el sistema y el mundo real** | Lenguaje clínico/administrativo argentino (`DNI`, `Obra Social / Prepaga`, `Sobreturno`, `Matrícula MN/MP`, `Adenda`, `Sala de Espera`) y traducción de errores HTTP (`401`, `403`, `409`, `429`, `500`) en mensajes claros sin stacktraces ni códigos crudos. | `frontend/src/lib/api.ts` (`extractFriendlyError`), todos los paneles |
+| **3** | **Control y libertad del usuario** | Botón explícito `Omitir y Confirmar Turno` en carga de adjuntos (`RN-05`); botón `Reiniciar` en Simulador WhatsApp; confirmación previa a cierre inmutable (`RN-03`) y recuperación voluntaria de borradores tras timeout (`CA-04`). | `PublicBookingPage.tsx`, `WhatsAppSimulatorPage.tsx`, `MedicalHceView.tsx` |
+| **4** | **Prevención de errores** | Validación client-side de MIME (`JPG/PNG/PDF`) y tamaño `≤ 10 MB` antes de subir archivos; exigencia de matrícula para rol `MEDICO` (`RN-07`); modal de confirmación doble antes de `[Cerrar Inmutable]` (`RN-03`) y bloqueo de menús ajenos al rol (`CA-03`). | `format.ts`, `AdminUsersView.tsx`, `MedicalHceView.tsx`, `AppShell.tsx` |
+| **5** | **Ayuda para reconocer, diagnosticar y recuperarse de errores** | En colisión `409` (`CA-01`), se ofrecen directamente los próximos horarios libres para reintentar en un clic; en fallos LLM o síntomas (`RN-04`), el bot explica el motivo y deriva automáticamente a Recepción preservando el contexto. | `PublicBookingPage.tsx`, `WhatsAppSimulatorPage.tsx`, `whatsapp_orchestrator.py` |
+
+---
+
+## 2. Guion de Prueba con Usuario Real (10–15 min)
+
+### Perfil del Evaluador
+- **Nombre / Iniciales:** *(completar tras la sesión)*
+- **Rol simulado:** Paciente / Recepcionista / Médico
+- **Entorno probado:** *(URL producción Vercel / Render o local Docker)*
+- **Fecha:** *(completar tras la sesión)*
+
+### Tareas Guiadas (Sin Asistencia Previa)
+1. **Tarea A (Paciente — Portal Público `/reservar`):** Ingresar DNI y teléfono, elegir especialidad Cardiología, seleccionar horario y verificar el contador `TTL 05:00`, luego usar `Omitir y Confirmar Turno`.
+2. **Tarea B (Paciente — Simulador WhatsApp `/whatsapp-sim`):** Identificarse con DNI, consultar turno y enviar un mensaje con síntoma clínico (`"Tengo fiebre y dolor en el pecho"`) para comprobar la derivación clara (`RN-04`).
+3. **Tarea C (Recepción — `/recepcion/derivaciones` y `/recepcion/agenda`):** Tomar el ticket derivado, verificar alerta `< 24h` si aplica y registrar llegada en Sala de Espera.
+4. **Tarea D (Médico — `/medico/hce/:id`):** Verificar visibilidad inmediata del banner superior de alergias graves (`GRAVE_ANAFILAXIA`), redactar evolución y comprobar cierre inmutable + adenda (`RN-03`).
+
+---
+
+## 3. Registro de Hallazgos y Ajustes Aplicados
+
+| ID | Tarea | Observación del Usuario / Fricción Detectada | Severidad | Ajuste Implementado o Planificado |
+| :--- | :--- | :--- | :---: | :--- |
+| **UX-01** | *(Ej. Tarea B)* | *(Pendiente de completar durante la sesión real con usuario)* | — | — |
+| **UX-02** | *(Ej. Tarea A)* | *(Pendiente de completar durante la sesión real con usuario)* | — | — |
+
+### Conclusión de la Prueba
+*(Completar con resumen de tasa de éxito de tareas, tiempo percibido y validación final para Sección 4 de `Entrega_2_N2.docx`.)*

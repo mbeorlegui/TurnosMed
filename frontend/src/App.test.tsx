@@ -626,4 +626,93 @@ describe("TurnosMed Frontend Phase 8 (RBAC, 2FA, HCE Banner, Portal TTL & Dark M
     });
     expect(savedPayloads[0]?.motor_bot).toBe("LLM");
   });
+
+  it("autosaves unsaved HCE evolution as BORRADOR_PENDIENTE on 30m timeout and notifies on login (CA-04)", async () => {
+    window.sessionStorage.setItem("turnosmed-access-token", "tok-doc");
+    window.sessionStorage.setItem("turnosmed-user", JSON.stringify(MEDICO_USER));
+
+    const autosavePayloads: Array<Record<string, unknown>> = [];
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/auth/me")) return mockJson(MEDICO_USER);
+      if (url.endsWith("/api/v1/auth/session-status")) {
+        return mockJson({
+          authenticated: true,
+          idle_seconds: 10,
+          remaining_seconds: 1790,
+          timeout_minutes: 30,
+          warning_minutes: 28,
+          warning_active: false,
+          ultima_actividad: new Date().toISOString(),
+        });
+      }
+      if (url.includes("/api/v1/clinical/patients/p1/hce")) {
+        return mockJson({
+          solo_lectura: false,
+          paciente: {
+            id_paciente: "p1",
+            dni: "28451990",
+            nombre_completo: "María López",
+            obra_social_prepaga: "OSDE",
+            nro_afiliado: "45-123",
+          },
+          tiene_alergia_grave: false,
+          banner_alergias: [],
+          alergias: [],
+          antecedentes: [],
+          medicacion_habitual: [],
+          borradores_pendientes: [],
+          evoluciones: [],
+          adjuntos_clinicos: [],
+        });
+      }
+      if (url.endsWith("/api/v1/clinical/patients/p1/evolutions/autosave-timeout") && init?.method === "POST") {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        autosavePayloads.push(body);
+        return mockJson({
+          entrada: {
+            id_entrada: "draft-ca04",
+            id_paciente: "p1",
+            id_profesional: MEDICO_USER.id_usuario,
+            profesional_nombre: MEDICO_USER.nombre_completo,
+            id_turno: null,
+            estado_entrada: "BORRADOR_PENDIENTE",
+            motivo_consulta: body.motivo_consulta,
+            evolucion_texto: body.evolucion_texto,
+            id_entrada_padre: null,
+            matricula_profesional_firma: null,
+            fecha_hora_registro: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+            adendas: [],
+          },
+          sesion_cerrada: true,
+          detail: "Guardado automático en BORRADOR_PENDIENTE.",
+        });
+      }
+      return mockJson([]);
+    });
+
+    render(<AppWithRouter initialEntries={["/medico/hce/p1"]} />);
+
+    await waitFor(() => {
+      expect(screen.getByPlaceholderText(/Redactá la evolución clínica/i)).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByPlaceholderText(/Control cardiológico anual/i), {
+      target: { value: "Control CA-04" },
+    });
+    fireEvent.change(screen.getByPlaceholderText(/Redactá la evolución clínica/i), {
+      target: { value: "Evolución extensa sin guardar antes del timeout." },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Simular Timeout 30m \(H-01\)/i }));
+
+    await waitFor(() => {
+      expect(autosavePayloads.length).toBe(1);
+      expect(autosavePayloads[0]?.evolucion_texto).toBe("Evolución extensa sin guardar antes del timeout.");
+      expect(autosavePayloads[0]?.cerrar_sesion).toBe(true);
+      expect(screen.getByText(/BORRADOR_PENDIENTE \(H-01\)/i)).toBeInTheDocument();
+    });
+  });
 });

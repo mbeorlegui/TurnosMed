@@ -152,16 +152,16 @@
 ---
 
 ## Fase 9 · Pruebas, Despliegue en Producción y Auditoría de Silicio (30% Nota)
-- [ ] Escribir y ejecutar suite de pruebas automatizadas validando:
-  - [ ] `CA-01` (concurrencia atómica TTL 5m entre canales).
-  - [ ] `CA-02` (ventana cancelación `RN-06` y handoff a Recepción).
-  - [ ] `CA-03` (segregación `403` del Administrador y Recepcionista sin permiso).
-  - [ ] `CA-04` (autoguardado en `BORRADOR_PENDIENTE` por timeout 30m).
-  - [ ] `RN-03` (inmutabilidad HCE + adendas), `RN-04` (guardarraíl LLM / OWASP LLM01), `RN-07` (matrícula obligatoria) y backups cifrados Modos 1 y 2.
-- [ ] Realizar auditoría de secretos en el repositorio antes de publicar (OWASP API3).
-- [ ] Desplegar aplicación completa en **producción** (Frontend + Backend + PostgreSQL + Object Storage + Swagger UI + Logs/Dashboard accesibles) con URL pública verificable.
-- [ ] Realizar **prueba con usuario real** (requerido en Matriz de Evaluación UX/UI) y documentar hallazgos y ajustes.
-- [ ] Recolectar **Evidencia Empírica de Silicio (Sección 3)**:
+- [x] Escribir y ejecutar suite de pruebas automatizadas validando:
+  - [x] `CA-01` (concurrencia atómica TTL 5m entre canales).
+  - [x] `CA-02` (ventana cancelación `RN-06` y handoff a Recepción).
+  - [x] `CA-03` (segregación `403` del Administrador y Recepcionista sin permiso).
+  - [x] `CA-04` (autoguardado en `BORRADOR_PENDIENTE` por timeout 30m).
+  - [x] `RN-03` (inmutabilidad HCE + adendas), `RN-04` (guardarraíl LLM / OWASP LLM01), `RN-07` (matrícula obligatoria) y backups cifrados Modos 1 y 2.
+- [x] Realizar auditoría de secretos en el repositorio antes de publicar (OWASP API3).
+- [ ] Desplegar aplicación completa en **producción** (Frontend + Backend + PostgreSQL + Object Storage + Swagger UI + Logs/Dashboard accesibles) con URL pública verificable *(guía y blueprint listos en [`docs/DEPLOY_PRODUCCION.md`](./docs/DEPLOY_PRODUCCION.md) y [`render.yaml`](./render.yaml))*.
+- [ ] Realizar **prueba con usuario real** (requerido en Matriz de Evaluación UX/UI) y documentar hallazgos y ajustes *(protocolo listo en [`docs/PRUEBA_USUARIO_REAL.md`](./docs/PRUEBA_USUARIO_REAL.md))*.
+- [ ] Recolectar **Evidencia Empírica de Silicio (Sección 3)** *(colector listo en [`scripts/verify-silicon-evidence.py`](./scripts/verify-silicon-evidence.py) y plantilla en [`docs/EVIDENCIA_SILICIO.md`](./docs/EVIDENCIA_SILICIO.md))*:
   - [ ] Mínimo 3 capturas del Frontend en producción (Login/Principal, flujo central de reserva/HCE, salida procesada por la IA).
   - [ ] Trazas reales de terminal/logs de producción mostrando payloads JSON, HTTP `200`, tiempos de respuesta en `ms` y `tokens` consumidos.
 

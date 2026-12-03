@@ -43,6 +43,7 @@ from app.domains.clinical_hce.service import (
 )
 from app.domains.security_admin.dependencies import (
     DbSession,
+    HCEAutosaveTimeoutUser,
     HCEReadUser,
     HCEWriteUser,
     OperationalAgendaUser,
@@ -183,7 +184,7 @@ def clinical_update_draft(
     summary="Autoguardar evolución en BORRADOR_PENDIENTE y cerrar sesión ante timeout de 30 min (H-01 / CA-04)",
 )
 def clinical_autosave_timeout(
-    patient_id: UUID, payload: AutosaveTimeoutRequest, actor: HCEWriteUser, db: DbSession
+    patient_id: UUID, payload: AutosaveTimeoutRequest, actor: HCEAutosaveTimeoutUser, db: DbSession
 ) -> AutosaveTimeoutResponse:
     return autosave_evolution_on_timeout(db, patient_id=patient_id, payload=payload, actor=actor)
 

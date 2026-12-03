@@ -519,7 +519,7 @@ def autosave_evolution_on_timeout(
     db.commit()
     db.refresh(entry)
 
-    if payload.cerrar_sesion:
+    if payload.cerrar_sesion and actor.ultima_actividad is not None:
         logout_user(db, actor)
 
     return AutosaveTimeoutResponse(
