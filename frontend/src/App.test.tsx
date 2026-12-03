@@ -55,6 +55,7 @@ describe("TurnosMed Frontend Phase 8 (RBAC, 2FA, HCE Banner, Portal TTL & Dark M
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
   });
 
   it("persists dark mode toggle and renders login with 2FA flow", async () => {
@@ -628,6 +629,7 @@ describe("TurnosMed Frontend Phase 8 (RBAC, 2FA, HCE Banner, Portal TTL & Dark M
   });
 
   it("autosaves unsaved HCE evolution as BORRADOR_PENDIENTE on 30m timeout and notifies on login (CA-04)", async () => {
+    vi.stubEnv("VITE_DEMO_MODE", "true");
     window.sessionStorage.setItem("turnosmed-access-token", "tok-doc");
     window.sessionStorage.setItem("turnosmed-user", JSON.stringify(MEDICO_USER));
 
