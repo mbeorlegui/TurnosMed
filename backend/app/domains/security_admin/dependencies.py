@@ -1,17 +1,18 @@
 """FastAPI RBAC + ABAC dependencies enforcing Design.md §10.1, CA-03, RF-08 and RN-07."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 import jwt
+from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.domains.security_admin.crypto import decode_jwt_token
-from app.domains.security_admin.models import UsuarioInterno
+from app.domains.security_admin.models import AuditoriaAccesoHCE, UsuarioInterno
 from app.domains.security_admin.service import get_or_create_parameters, record_audit_event
 
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -180,8 +181,84 @@ def require_hce_write(request: Request, user: CurrentUser, db: DbSession) -> Usu
     return user  # pragma: no cover
 
 
+def require_hce_write_for_timeout_autosave(
+    request: Request, credentials: OptionalBearer, db: DbSession
+) -> UsuarioInterno:
+    """CA-04 / H-01: Allow MEDICO autosave right before or within a 5-min grace window after 30m inactivity timeout."""
+    if credentials is None or credentials.scheme.lower() != "bearer":
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Autenticación requerida.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    try:
+        payload = decode_jwt_token(credentials.credentials, expected_type="access")
+        user_id = UUID(str(payload["sub"]))
+    except (jwt.PyJWTError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token inválido o expirado.",
+            headers={"WWW-Authenticate": "Bearer"},
+        ) from exc
+
+    user = db.get(UsuarioInterno, user_id)
+    if user is None or not user.activo:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Usuario inactivo o inexistente.",
+        )
+
+    if user.rol != "MEDICO" or not user.numero_matricula:
+        _deny_403(
+            db,
+            user,
+            request,
+            reason="Escritura en Historia Clínica Electrónica reservada exclusivamente a profesionales MEDICO con matrícula.",
+        )
+
+    params = get_or_create_parameters(db)
+    now_utc = datetime.now(timezone.utc)
+    if user.ultima_actividad is not None:
+        last_act = user.ultima_actividad
+        if last_act.tzinfo is None:
+            last_act = last_act.replace(tzinfo=timezone.utc)
+        idle_seconds = (now_utc - last_act).total_seconds()
+        if idle_seconds >= (params.timeout_inactividad_min * 60) + 300:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Sesión expirada fuera de la ventana de autoguardado.",
+                headers={"X-Session-Expired-Reason": "inactivity_timeout"},
+            )
+        return user
+
+    # If session-status just flipped ultima_actividad=None due to 30m timeout, allow a 120s grace window.
+    last_session_event = db.scalar(
+        select(AuditoriaAccesoHCE)
+        .where(
+            AuditoriaAccesoHCE.id_usuario == user.id_usuario,
+            AuditoriaAccesoHCE.accion.in_(("LOGOUT", "SESION_EXPIRADA_TIMEOUT")),
+        )
+        .order_by(desc(AuditoriaAccesoHCE.fecha_hora))
+        .limit(1)
+    )
+    if last_session_event is not None and last_session_event.accion == "SESION_EXPIRADA_TIMEOUT":
+        ev_time = last_session_event.fecha_hora
+        if ev_time.tzinfo is None:
+            ev_time = ev_time.replace(tzinfo=timezone.utc)
+        if now_utc - ev_time <= timedelta(seconds=120):
+            return user
+
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Sesión cerrada. Iniciá sesión nuevamente.",
+        headers={"X-Session-Expired-Reason": "logged_out"},
+    )
+
+
 AdminUser = Annotated[UsuarioInterno, Depends(require_admin)]
 OperationalAgendaUser = Annotated[UsuarioInterno, Depends(require_operational_agenda_access)]
 HandoffUser = Annotated[UsuarioInterno, Depends(require_handoff_access)]
 HCEReadUser = Annotated[UsuarioInterno, Depends(require_hce_read)]
 HCEWriteUser = Annotated[UsuarioInterno, Depends(require_hce_write)]
+HCEAutosaveTimeoutUser = Annotated[UsuarioInterno, Depends(require_hce_write_for_timeout_autosave)]

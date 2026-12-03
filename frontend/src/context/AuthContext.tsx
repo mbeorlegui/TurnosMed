@@ -40,6 +40,8 @@ interface AuthContextValue {
   keepSessionAlive: () => Promise<void>;
   logout: (reason?: string) => Promise<void>;
   registerDraftAutosave: (fn: DraftAutosaveCallback | null) => void;
+  simulateDemoWarning: () => void;
+  simulateDemoTimeout: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -274,6 +276,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         keepSessionAlive,
         logout,
         registerDraftAutosave,
+        simulateDemoWarning: () => {
+          setRemainingSeconds(120);
+          setWarningActive(true);
+        },
+        simulateDemoTimeout: handleAutoTimeout,
       }}
     >
       {children}

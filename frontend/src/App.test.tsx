@@ -55,6 +55,7 @@ describe("TurnosMed Frontend Phase 8 (RBAC, 2FA, HCE Banner, Portal TTL & Dark M
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
   });
 
   it("persists dark mode toggle and renders login with 2FA flow", async () => {
@@ -420,6 +421,300 @@ describe("TurnosMed Frontend Phase 8 (RBAC, 2FA, HCE Banner, Portal TTL & Dark M
       expect(screen.getByRole("alertdialog")).toBeInTheDocument();
       expect(screen.getByText(/Tu sesión expirará en/i)).toBeInTheDocument();
       expect(screen.getByRole("button", { name: /Continuar sesión/i })).toBeInTheDocument();
+    });
+  });
+
+  it("allows RECEPCIONISTA with permiso_hce_especial to view HCE in strict read-only mode (CA-03)", async () => {
+    const authHceUser = { ...RECEPCION_USER, permiso_hce_especial: true };
+    window.sessionStorage.setItem("turnosmed-access-token", "tok-rec-hce");
+    window.sessionStorage.setItem("turnosmed-user", JSON.stringify(authHceUser));
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/auth/me")) return mockJson(authHceUser);
+      if (url.endsWith("/api/v1/auth/session-status")) {
+        return mockJson({
+          authenticated: true,
+          idle_seconds: 5,
+          remaining_seconds: 1795,
+          timeout_minutes: 30,
+          warning_minutes: 28,
+          warning_active: false,
+          ultima_actividad: new Date().toISOString(),
+        });
+      }
+      if (url.includes("/api/v1/handoff/tickets")) return mockJson([]);
+      if (url.includes("/api/v1/clinical/patients/p1/hce")) {
+        return mockJson({
+          solo_lectura: true,
+          paciente: {
+            id_paciente: "p1",
+            dni: "22104551",
+            nombre_completo: "Roberto Díaz",
+            obra_social_prepaga: "OSDE",
+            nro_afiliado: "6120049102",
+          },
+          tiene_alergia_grave: false,
+          banner_alergias: [],
+          alergias: [],
+          antecedentes: [],
+          medicacion_habitual: [],
+          borradores_pendientes: [],
+          evoluciones: [],
+          adjuntos_clinicos: [],
+        });
+      }
+      return mockJson([]);
+    });
+
+    render(<AppWithRouter initialEntries={["/recepcion/hce/p1"]} />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Modo Solo Lectura Auditado/i)).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: /Historia Clínica · Roberto Díaz/i })).toBeInTheDocument();
+    });
+    expect(screen.queryByRole("button", { name: /Cerrar Inmutable/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Guardar Borrador/i })).not.toBeInTheDocument();
+  });
+
+  it("renders Reception Handoff inbox with < 24h alert and switches tickets without redundant fetches", async () => {
+    window.sessionStorage.setItem("turnosmed-access-token", "tok-rec");
+    window.sessionStorage.setItem("turnosmed-user", JSON.stringify(RECEPCION_USER));
+
+    let handoffFetchCount = 0;
+    const tickets = [
+      {
+        id_sesion: "h1",
+        id_paciente: "p1",
+        paciente_dni: "31882104",
+        paciente_nombre: "Juan Pérez",
+        telefono_whatsapp: "+5491155001103",
+        modo_actual: "HANDOFF_RECEPCION",
+        estado_ticket: "ABIERTO",
+        es_alerta_cancelacion_tardia: true,
+        id_recepcionista_asignado: null,
+        recepcionista_nombre: null,
+        resumen_contexto: {
+          motivo: "Cancelación con < 24h (RN-06)",
+          mensajes: [{ sender: "paciente", text: "Necesito cancelar mi turno de hoy" }],
+        },
+        created_at: "2026-12-01T10:00:00Z",
+        updated_at: "2026-12-01T10:05:00Z",
+      },
+      {
+        id_sesion: "h2",
+        id_paciente: "p2",
+        paciente_dni: "29331002",
+        paciente_nombre: "Elena Gómez",
+        telefono_whatsapp: "+5491155001104",
+        modo_actual: "HANDOFF_RECEPCION",
+        estado_ticket: "EN_ATENCION",
+        es_alerta_cancelacion_tardia: false,
+        id_recepcionista_asignado: RECEPCION_USER.id_usuario,
+        recepcionista_nombre: RECEPCION_USER.nombre_completo,
+        resumen_contexto: {
+          motivo: "Consulta administrativa de obra social",
+          mensajes: [{ sender: "paciente", text: "¿Atienden Galeno Oro?" }],
+        },
+        created_at: "2026-12-01T09:00:00Z",
+        updated_at: "2026-12-01T09:15:00Z",
+      },
+    ];
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/auth/me")) return mockJson(RECEPCION_USER);
+      if (url.endsWith("/api/v1/auth/session-status")) {
+        return mockJson({
+          authenticated: true,
+          idle_seconds: 5,
+          remaining_seconds: 1795,
+          timeout_minutes: 30,
+          warning_minutes: 28,
+          warning_active: false,
+          ultima_actividad: new Date().toISOString(),
+        });
+      }
+      if (url.includes("/api/v1/handoff/tickets")) {
+        handoffFetchCount += 1;
+        return mockJson(tickets);
+      }
+      return mockJson([]);
+    });
+
+    render(<AppWithRouter initialEntries={["/recepcion/derivaciones"]} />);
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /Tomar Caso/i })).toBeInTheDocument();
+      expect(screen.getByText(/Alerta Cancelación < 24h \(RN-06\)/i)).toBeInTheDocument();
+    });
+
+    const countBeforeClick = handoffFetchCount;
+    fireEvent.click(screen.getByText("Elena Gómez"));
+
+    await waitFor(() => {
+      expect(screen.getByText("¿Atienden Galeno Oro?")).toBeInTheDocument();
+    });
+    expect(handoffFetchCount).toBe(countBeforeClick);
+  });
+
+  it("allows ADMIN to switch WhatsApp engine between REGLAS and LLM in real time", async () => {
+    window.sessionStorage.setItem("turnosmed-access-token", "tok-admin");
+    window.sessionStorage.setItem("turnosmed-user", JSON.stringify(ADMIN_USER));
+
+    const savedPayloads: Array<Record<string, unknown>> = [];
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/auth/me")) return mockJson(ADMIN_USER);
+      if (url.endsWith("/api/v1/auth/session-status")) {
+        return mockJson({
+          authenticated: true,
+          idle_seconds: 5,
+          remaining_seconds: 1795,
+          timeout_minutes: 30,
+          warning_minutes: 28,
+          warning_active: false,
+          ultima_actividad: new Date().toISOString(),
+        });
+      }
+      if (url.endsWith("/api/v1/admin/parameters") && (!init?.method || init.method === "GET")) {
+        return mockJson({
+          horas_limite_cancelacion_bot: 24,
+          horas_recordatorio_wa: 48,
+          dias_vencimiento_password: 90,
+          timeout_inactividad_min: 30,
+          modo_whatsapp: "HIBRIDO",
+          motor_bot: "REGLAS",
+          backup_auto_activo: true,
+          backup_frecuencia: "DIARIA",
+          backup_hora_ejecucion: "02:00",
+          backup_retencion_dias: 30,
+          updated_at: "2026-12-01T10:00:00Z",
+        });
+      }
+      if (url.endsWith("/api/v1/admin/parameters") && init?.method === "PUT") {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        savedPayloads.push(body);
+        return mockJson({
+          horas_limite_cancelacion_bot: 24,
+          horas_recordatorio_wa: 48,
+          dias_vencimiento_password: 90,
+          timeout_inactividad_min: 30,
+          modo_whatsapp: body.modo_whatsapp,
+          motor_bot: body.motor_bot,
+          backup_auto_activo: true,
+          backup_frecuencia: "DIARIA",
+          backup_hora_ejecucion: "02:00",
+          backup_retencion_dias: 30,
+          updated_at: "2026-12-01T10:05:00Z",
+        });
+      }
+      return mockJson([]);
+    });
+
+    render(<AppWithRouter initialEntries={["/admin/bot"]} />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Asistente IA Conversacional/i)).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByText(/Asistente IA Conversacional/i));
+    fireEvent.click(screen.getByRole("button", { name: /Guardar Cambios/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Motor LLM · Modo HIBRIDO/i)).toBeInTheDocument();
+    });
+    expect(savedPayloads[0]?.motor_bot).toBe("LLM");
+  });
+
+  it("autosaves unsaved HCE evolution as BORRADOR_PENDIENTE on 30m timeout and notifies on login (CA-04)", async () => {
+    vi.stubEnv("VITE_DEMO_MODE", "true");
+    window.sessionStorage.setItem("turnosmed-access-token", "tok-doc");
+    window.sessionStorage.setItem("turnosmed-user", JSON.stringify(MEDICO_USER));
+
+    const autosavePayloads: Array<Record<string, unknown>> = [];
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/auth/me")) return mockJson(MEDICO_USER);
+      if (url.endsWith("/api/v1/auth/session-status")) {
+        return mockJson({
+          authenticated: true,
+          idle_seconds: 10,
+          remaining_seconds: 1790,
+          timeout_minutes: 30,
+          warning_minutes: 28,
+          warning_active: false,
+          ultima_actividad: new Date().toISOString(),
+        });
+      }
+      if (url.includes("/api/v1/clinical/patients/p1/hce")) {
+        return mockJson({
+          solo_lectura: false,
+          paciente: {
+            id_paciente: "p1",
+            dni: "28451990",
+            nombre_completo: "María López",
+            obra_social_prepaga: "OSDE",
+            nro_afiliado: "45-123",
+          },
+          tiene_alergia_grave: false,
+          banner_alergias: [],
+          alergias: [],
+          antecedentes: [],
+          medicacion_habitual: [],
+          borradores_pendientes: [],
+          evoluciones: [],
+          adjuntos_clinicos: [],
+        });
+      }
+      if (url.endsWith("/api/v1/clinical/patients/p1/evolutions/autosave-timeout") && init?.method === "POST") {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        autosavePayloads.push(body);
+        return mockJson({
+          entrada: {
+            id_entrada: "draft-ca04",
+            id_paciente: "p1",
+            id_profesional: MEDICO_USER.id_usuario,
+            profesional_nombre: MEDICO_USER.nombre_completo,
+            id_turno: null,
+            estado_entrada: "BORRADOR_PENDIENTE",
+            motivo_consulta: body.motivo_consulta,
+            evolucion_texto: body.evolucion_texto,
+            id_entrada_padre: null,
+            matricula_profesional_firma: null,
+            fecha_hora_registro: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+            adendas: [],
+          },
+          sesion_cerrada: true,
+          detail: "Guardado automático en BORRADOR_PENDIENTE.",
+        });
+      }
+      return mockJson([]);
+    });
+
+    render(<AppWithRouter initialEntries={["/medico/hce/p1"]} />);
+
+    await waitFor(() => {
+      expect(screen.getByPlaceholderText(/Redactá la evolución clínica/i)).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByPlaceholderText(/Control cardiológico anual/i), {
+      target: { value: "Control CA-04" },
+    });
+    fireEvent.change(screen.getByPlaceholderText(/Redactá la evolución clínica/i), {
+      target: { value: "Evolución extensa sin guardar antes del timeout." },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Simular Timeout 30m \(H-01\)/i }));
+
+    await waitFor(() => {
+      expect(autosavePayloads.length).toBe(1);
+      expect(autosavePayloads[0]?.evolucion_texto).toBe("Evolución extensa sin guardar antes del timeout.");
+      expect(autosavePayloads[0]?.cerrar_sesion).toBe(true);
+      expect(screen.getByText(/BORRADOR_PENDIENTE \(H-01\)/i)).toBeInTheDocument();
     });
   });
 });

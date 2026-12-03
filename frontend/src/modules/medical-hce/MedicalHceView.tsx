@@ -48,7 +48,7 @@ type BasalTab = "ALERGIAS" | "ANTECEDENTES" | "MEDICACION" | "ESTUDIOS";
 
 export function MedicalHceView() {
   const { patientId } = useParams<{ patientId: string }>();
-  const { token, user, registerDraftAutosave } = useAuth();
+  const { token, user, registerDraftAutosave, simulateDemoWarning, simulateDemoTimeout } = useAuth();
   const navigate = useNavigate();
 
   const [hce, setHce] = useState<HCECompletaResponse | null>(null);
@@ -56,6 +56,7 @@ export function MedicalHceView() {
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [basalTab, setBasalTab] = useState<BasalTab>("ALERGIAS");
+  const [incluirInactivos, setIncluirInactivos] = useState(false);
 
   // Evolution editor state (wired to H-01 timeout autosave)
   const [activeDraftId, setActiveDraftId] = useState<string | null>(null);
@@ -151,14 +152,14 @@ export function MedicalHceView() {
     setLoading(true);
     setError(null);
     try {
-      const data = await apiGetPatientHCE(token, patientId);
+      const data = await apiGetPatientHCE(token, patientId, incluirInactivos);
       setHce(data);
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo cargar la Historia Clínica Electrónica.");
     } finally {
       setLoading(false);
     }
-  }, [token, patientId]);
+  }, [token, patientId, incluirInactivos]);
 
   useEffect(() => {
     void loadHce();
@@ -476,20 +477,31 @@ export function MedicalHceView() {
           {/* Left Column: Structured Basal Profile + Clinical Studies */}
           <section className="space-y-4 xl:col-span-5">
             <div className="rounded-xl border border-clinical-border bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
-              <div className="flex items-center justify-between border-b border-clinical-border px-4 py-3 dark:border-slate-800">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-clinical-border px-4 py-3 dark:border-slate-800">
                 <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                   Perfil Clínico Basal
                 </h2>
-                {canWrite && basalTab !== "ESTUDIOS" && (
-                  <button
-                    type="button"
-                    onClick={() => setShowBasalForm((v) => !v)}
-                    className="inline-flex items-center gap-1 rounded-md bg-clinical-teal px-2.5 py-1 text-xs font-semibold text-white hover:bg-teal-800 dark:bg-teal-600"
-                  >
-                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                    Registrar
-                  </button>
-                )}
+                <div className="flex items-center gap-3">
+                  <label className="flex cursor-pointer items-center gap-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                    <input
+                      type="checkbox"
+                      checked={incluirInactivos}
+                      onChange={(e) => setIncluirInactivos(e.target.checked)}
+                      className="h-3.5 w-3.5 rounded border-slate-300 text-clinical-teal"
+                    />
+                    Ver desactivados
+                  </label>
+                  {canWrite && basalTab !== "ESTUDIOS" && (
+                    <button
+                      type="button"
+                      onClick={() => setShowBasalForm((v) => !v)}
+                      className="inline-flex items-center gap-1 rounded-md bg-clinical-teal px-2.5 py-1 text-xs font-semibold text-white hover:bg-teal-800 dark:bg-teal-600"
+                    >
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                      Registrar
+                    </button>
+                  )}
+                </div>
               </div>
 
               {/* Basal Tabs */}
@@ -669,17 +681,28 @@ export function MedicalHceView() {
                           <div className="flex items-start justify-between gap-2">
                             <div>
                               <div className="flex flex-wrap items-center gap-2">
-                                <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                                <span
+                                  className={`text-sm font-semibold ${
+                                    a.activo
+                                      ? "text-slate-900 dark:text-slate-100"
+                                      : "line-through text-slate-400"
+                                  }`}
+                                >
                                   {a.alergeno}
                                 </span>
                                 <SeverityPill severidad={a.severidad} />
+                                {!a.activo && (
+                                  <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-400">
+                                    Desactivada
+                                  </span>
+                                )}
                               </div>
                               <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
                                 {a.tipo_alergia}
                                 {a.reaccion_observada ? ` · ${a.reaccion_observada}` : ""}
                               </p>
                             </div>
-                            {canWrite && (
+                            {canWrite && a.activo && (
                               <button
                                 type="button"
                                 onClick={() => void handleDeactivateBasal("ALERGIA", a.id_alergia)}
@@ -707,17 +730,30 @@ export function MedicalHceView() {
                         >
                           <div className="flex items-start justify-between gap-2">
                             <div>
-                              <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                                {ant.categoria}
-                              </span>
-                              <p className="mt-1 text-sm text-slate-900 dark:text-slate-100">
+                              <div className="flex items-center gap-2">
+                                <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                                  {ant.categoria}
+                                </span>
+                                {!ant.activo && (
+                                  <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-400">
+                                    Desactivado
+                                  </span>
+                                )}
+                              </div>
+                              <p
+                                className={`mt-1 text-sm ${
+                                  ant.activo
+                                    ? "text-slate-900 dark:text-slate-100"
+                                    : "line-through text-slate-400"
+                                }`}
+                              >
                                 {ant.descripcion}
                               </p>
                               {ant.fecha_aproximada && (
                                 <p className="text-xs text-slate-500">Fecha aprox.: {ant.fecha_aproximada}</p>
                               )}
                             </div>
-                            {canWrite && (
+                            {canWrite && ant.activo && (
                               <button
                                 type="button"
                                 onClick={() => void handleDeactivateBasal("ANTECEDENTE", ant.id_antecedente)}
@@ -746,15 +782,28 @@ export function MedicalHceView() {
                           <div className="flex items-start gap-2">
                             <Pill className="mt-0.5 h-4 w-4 shrink-0 text-clinical-teal dark:text-teal-400" aria-hidden="true" />
                             <div>
-                              <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                                {m.principio_activo_o_nombre}
+                              <div className="flex items-center gap-2">
+                                <span
+                                  className={`text-sm font-semibold ${
+                                    m.activo
+                                      ? "text-slate-900 dark:text-slate-100"
+                                      : "line-through text-slate-400"
+                                  }`}
+                                >
+                                  {m.principio_activo_o_nombre}
+                                </span>
+                                {!m.activo && (
+                                  <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-400">
+                                    Desactivada
+                                  </span>
+                                )}
                               </div>
                               <div className="text-xs text-slate-600 dark:text-slate-300">
                                 {m.dosis_frecuencia}
                               </div>
                             </div>
                           </div>
-                          {canWrite && (
+                          {canWrite && m.activo && (
                             <button
                               type="button"
                               onClick={() => void handleDeactivateBasal("MEDICACION", m.id_medicacion)}
@@ -872,21 +921,41 @@ export function MedicalHceView() {
                       Protegida con autoguardado automático ante timeout de 30 min (H-01).
                     </p>
                   </div>
-                  <span
-                    className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                      draftDirty
-                        ? "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200"
+                  <div className="flex flex-wrap items-center gap-2">
+                    {import.meta.env.VITE_DEMO_MODE === "true" && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => simulateDemoWarning()}
+                          className="rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-900 hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-200"
+                        >
+                          Simular Aviso 28m
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void simulateDemoTimeout()}
+                          className="rounded-md border border-slate-300 bg-slate-50 px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                        >
+                          Simular Timeout 30m (H-01)
+                        </button>
+                      </>
+                    )}
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                        draftDirty
+                          ? "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200"
+                          : activeDraftId
+                            ? "bg-teal-100 text-teal-900 dark:bg-teal-950 dark:text-teal-200"
+                            : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                      }`}
+                    >
+                      {draftDirty
+                        ? "Cambios sin guardar"
                         : activeDraftId
-                          ? "bg-teal-100 text-teal-900 dark:bg-teal-950 dark:text-teal-200"
-                          : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
-                    }`}
-                  >
-                    {draftDirty
-                      ? "Cambios sin guardar"
-                      : activeDraftId
-                        ? "Borrador guardado"
-                        : "Nueva evolución"}
-                  </span>
+                          ? "Borrador guardado"
+                          : "Nueva evolución"}
+                    </span>
+                  </div>
                 </div>
 
                 <div className="mt-4 space-y-3">

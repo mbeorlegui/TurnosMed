@@ -8,7 +8,13 @@ from botocore.exceptions import BotoCoreError, ClientError
 from app.core.config import Settings, get_settings
 
 
-def create_s3_client(settings: Settings | None = None, *, public: bool = False) -> Any:
+def create_s3_client(
+    settings: Settings | None = None,
+    *,
+    public: bool = False,
+    connect_timeout: int = 5,
+    read_timeout: int = 30,
+) -> Any:
     """Create a boto3 S3 client compatible with both MinIO (local) and Supabase Storage S3."""
     cfg = settings or get_settings()
     endpoint = cfg.s3_public_endpoint_url if public else cfg.s3_endpoint_url
@@ -23,9 +29,9 @@ def create_s3_client(settings: Settings | None = None, *, public: bool = False) 
         config=Config(
             signature_version="s3v4",
             s3={"addressing_style": addressing_style},
-            connect_timeout=2,
-            read_timeout=3,
-            retries={"max_attempts": 1},
+            connect_timeout=connect_timeout,
+            read_timeout=read_timeout,
+            retries={"max_attempts": 2},
         ),
     )
 
@@ -152,7 +158,7 @@ def check_storage_health(settings: Settings | None = None) -> dict[str, Any]:
     buckets_status: dict[str, str] = {}
 
     try:
-        client = create_s3_client(cfg, public=False)
+        client = create_s3_client(cfg, public=False, connect_timeout=2, read_timeout=3)
         for label, bucket_name in (
             ("attachments", cfg.s3_bucket_attachments),
             ("backups", cfg.s3_bucket_backups),
