@@ -80,7 +80,7 @@ Ejecutar desde la raíz del repositorio una vez activos Frontend y Backend:
 
 ```bash
 python scripts/verify-silicon-evidence.py \
-  --backend-url https://<tu-backend>.onrender.com \
+  --backend-url https://turnosmed-backend-yenu.onrender.com \
   --frontend-url https://turnosmed-utn.netlify.app \
   --output-json docs/silicon-evidence-prod.json
 ```
