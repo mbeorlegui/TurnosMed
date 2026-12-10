@@ -110,14 +110,16 @@ export function PublicBookingPage() {
   }, []);
 
   // Load slots when entering Step 3 or changing filters
-  const loadSlots = useCallback(async () => {
+  const loadSlots = useCallback(async (preserveError = false) => {
     if (!isValidIsoDate(fromDate)) {
       setSlots([]);
       setLoadingSlots(false);
       return;
     }
     setLoadingSlots(true);
-    setError(null);
+    if (!preserveError) {
+      setError(null);
+    }
     try {
       const list = await apiPublicAvailability({
         fecha_desde: fromDate,
@@ -161,16 +163,26 @@ export function PublicBookingPage() {
   const handleStep1Continue = (e: FormEvent) => {
     e.preventDefault();
     const digits = dni.replace(/\D/g, "");
-    if (digits.length < 6) {
-      setError("Ingresá un DNI válido de al menos 6 dígitos.");
+    if (digits.length < 6 || digits.length > 20) {
+      setError("Ingresá un DNI válido de entre 6 y 20 dígitos.");
       return;
     }
-    if (nombre.trim().length < 2) {
-      setError("Ingresá tu nombre y apellido completo.");
+    const cleanName = nombre.trim();
+    if (cleanName.length < 2 || cleanName.length > 120) {
+      setError("Ingresá tu nombre y apellido completo (entre 2 y 120 caracteres).");
       return;
     }
-    if (telefono.trim().length < 8) {
-      setError("Ingresá un número de teléfono WhatsApp válido.");
+    const cleanTel = telefono.trim();
+    if (cleanTel.length < 8 || cleanTel.length > 32) {
+      setError("Ingresá un número de teléfono WhatsApp válido (entre 8 y 32 caracteres).");
+      return;
+    }
+    if (obraSocial.trim().length > 120) {
+      setError("La Obra Social / Prepaga no puede superar los 120 caracteres.");
+      return;
+    }
+    if (nroAfiliado.trim().length > 60) {
+      setError("El número de afiliado no puede superar los 60 caracteres.");
       return;
     }
     setError(null);
@@ -207,7 +219,7 @@ export function PublicBookingPage() {
           ? err.message
           : "Ese horario acaba de ser tomado por otro paciente. Elegí una de las alternativas disponibles."
       );
-      void loadSlots();
+      void loadSlots(true);
     } finally {
       setHoldingSlot(null);
     }
@@ -482,6 +494,7 @@ export function PublicBookingPage() {
                     type="text"
                     inputMode="numeric"
                     required
+                    maxLength={20}
                     placeholder="Ej. 30111222"
                     value={dni}
                     onChange={(e) => setDni(e.target.value)}
@@ -496,6 +509,7 @@ export function PublicBookingPage() {
                     id="pub-tel"
                     type="tel"
                     required
+                    maxLength={32}
                     placeholder="+5491155550101"
                     value={telefono}
                     onChange={(e) => setTelefono(e.target.value)}
@@ -511,6 +525,7 @@ export function PublicBookingPage() {
                   id="pub-name"
                   type="text"
                   required
+                  maxLength={120}
                   placeholder="Ej. María López"
                   value={nombre}
                   onChange={(e) => setNombre(e.target.value)}
@@ -525,6 +540,7 @@ export function PublicBookingPage() {
                   <input
                     id="pub-os"
                     type="text"
+                    maxLength={120}
                     placeholder="OSDE / Swiss Medical / Particular"
                     value={obraSocial}
                     onChange={(e) => setObraSocial(e.target.value)}
@@ -538,6 +554,7 @@ export function PublicBookingPage() {
                   <input
                     id="pub-afil"
                     type="text"
+                    maxLength={60}
                     placeholder="Ej. 45-123456"
                     value={nroAfiliado}
                     onChange={(e) => setNroAfiliado(e.target.value)}
@@ -801,17 +818,43 @@ export function PublicBookingPage() {
           {/* STEP 5: Confirmation Voucher + Live RN-06 Cancel Action */}
           {step === 5 && confirmedTurno && (
             <div className="space-y-5">
-              <div className="flex items-start gap-3 rounded-xl border border-teal-200 bg-teal-50 p-5 dark:border-teal-800 dark:bg-teal-950/40">
-                <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-clinical-teal dark:text-teal-300" aria-hidden="true" />
-                <div>
-                  <h2 className="text-base font-bold text-teal-950 dark:text-teal-100">
-                    ¡Turno confirmado correctamente!
-                  </h2>
-                  <p className="mt-1 text-sm text-teal-900 dark:text-teal-200">
-                    Tu reserva quedó registrada en tiempo real. Guardá este comprobante.
-                  </p>
+              {cancelResult?.cancelled_automatically ? (
+                <div className="flex items-start gap-3 rounded-xl border border-slate-300 bg-slate-100 p-5 dark:border-slate-700 dark:bg-slate-800/80">
+                  <AlertCircle className="mt-0.5 h-6 w-6 shrink-0 text-slate-600 dark:text-slate-300" aria-hidden="true" />
+                  <div>
+                    <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                      Turno cancelado y horario liberado
+                    </h2>
+                    <p className="mt-1 text-sm text-slate-700 dark:text-slate-300">
+                      Este comprobante ya no se encuentra vigente porque la reserva fue dada de baja.
+                    </p>
+                  </div>
                 </div>
-              </div>
+              ) : cancelResult && !cancelResult.cancelled_automatically ? (
+                <div className="flex items-start gap-3 rounded-xl border border-amber-300 bg-clinical-amber-soft p-5 dark:border-amber-700 dark:bg-amber-950/50">
+                  <AlertTriangle className="mt-0.5 h-6 w-6 shrink-0 text-amber-800 dark:text-amber-300" aria-hidden="true" />
+                  <div>
+                    <h2 className="text-base font-bold text-amber-950 dark:text-amber-100">
+                      Turno vigente · Cancelación derivada a Recepción
+                    </h2>
+                    <p className="mt-1 text-sm text-amber-900 dark:text-amber-200">
+                      Tu reserva sigue activa hasta que Recepción gestione tu solicitud de baja.
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-start gap-3 rounded-xl border border-teal-200 bg-teal-50 p-5 dark:border-teal-800 dark:bg-teal-950/40">
+                  <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-clinical-teal dark:text-teal-300" aria-hidden="true" />
+                  <div>
+                    <h2 className="text-base font-bold text-teal-950 dark:text-teal-100">
+                      ¡Turno confirmado correctamente!
+                    </h2>
+                    <p className="mt-1 text-sm text-teal-900 dark:text-teal-200">
+                      Tu reserva quedó registrada en tiempo real. Guardá este comprobante.
+                    </p>
+                  </div>
+                </div>
+              )}
 
               <dl className="grid gap-3 rounded-xl border border-clinical-border bg-slate-50/70 p-5 text-sm dark:border-slate-800 dark:bg-slate-950/40 sm:grid-cols-2">
                 <div>

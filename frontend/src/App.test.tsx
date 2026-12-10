@@ -939,4 +939,273 @@ describe("TurnosMed Frontend Phase 8 (RBAC, 2FA, HCE Banner, Portal TTL & Dark M
       expect(scrollSpy.mock.calls.length).toBeGreaterThan(initialCalls);
     });
   });
+
+  it("BUG-09 & BUG-10: validates Step 1 lengths, preserves Step 3 hold errors and updates Step 5 banner after cancel", async () => {
+    const slotIso = new Date(Date.now() + 72 * 3600_000).toISOString();
+    let failFirstHold = true;
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/public/specialties")) {
+        return mockJson([{ id_especialidad: "esp-1", nombre: "Cardiología", descripcion: null, activa: true }]);
+      }
+      if (url.endsWith("/api/v1/public/professionals")) {
+        return mockJson([
+          {
+            id_usuario: "doc-1",
+            nombre_completo: "Dr. Martín Gómez",
+            numero_matricula: "MN-114520",
+            especialidades: [{ id_especialidad: "esp-1", nombre: "Cardiología", descripcion: null, activa: true }],
+          },
+        ]);
+      }
+      if (url.includes("/api/v1/public/availability")) {
+        return mockJson([
+          {
+            id_profesional: "doc-1",
+            profesional_nombre: "Dr. Martín Gómez",
+            id_especialidad: "esp-1",
+            especialidad: "Cardiología",
+            fecha_hora_inicio: slotIso,
+            duracion_minutos: 30,
+          },
+        ]);
+      }
+      if (url.endsWith("/api/v1/public/appointments/hold") && init?.method === "POST") {
+        if (failFirstHold) {
+          failFirstHold = false;
+          return mockJson(
+            { detail: [{ msg: "String should have at most 120 characters" }] },
+            422
+          );
+        }
+        return mockJson({
+          id_turno: "t-bug10",
+          id_paciente: "pac-1",
+          paciente_dni: "28451990",
+          paciente_nombre: "María López",
+          id_profesional: "doc-1",
+          profesional_nombre: "Dr. Martín Gómez",
+          id_especialidad: "esp-1",
+          especialidad_nombre: "Cardiología",
+          fecha_hora_inicio: slotIso,
+          duracion_minutos: 30,
+          es_sobreturno: false,
+          canal_origen: "WEB",
+          estado: "SOLICITADO",
+          hora_llegada_sala: null,
+          bloqueo_expira_en: new Date(Date.now() + 290_000).toISOString(),
+          observaciones: null,
+          adjuntos_count: 0,
+        });
+      }
+      if (url.endsWith("/api/v1/public/appointments/t-bug10/confirm-hold")) {
+        return mockJson({
+          id_turno: "t-bug10",
+          id_paciente: "pac-1",
+          paciente_dni: "28451990",
+          paciente_nombre: "María López",
+          id_profesional: "doc-1",
+          profesional_nombre: "Dr. Martín Gómez",
+          id_especialidad: "esp-1",
+          especialidad_nombre: "Cardiología",
+          fecha_hora_inicio: slotIso,
+          duracion_minutos: 30,
+          es_sobreturno: false,
+          canal_origen: "WEB",
+          estado: "RESERVADO",
+          hora_llegada_sala: null,
+          bloqueo_expira_en: null,
+          observaciones: null,
+          adjuntos_count: 0,
+        });
+      }
+      if (url.endsWith("/api/v1/public/appointments/t-bug10/cancel")) {
+        return mockJson({
+          cancelled_automatically: true,
+          estado: "CANCELADO",
+          handoff_created: false,
+          handoff_session_id: null,
+          detail: "Turno cancelado automáticamente y horario liberado (RN-06).",
+        });
+      }
+      return mockJson([]);
+    });
+
+    render(<AppWithRouter initialEntries={["/reservar"]} />);
+
+    // BUG-09: Rejects overly long DNI (> 20 digits) in Step 1
+    fireEvent.change(screen.getByLabelText(/DNI/i), { target: { value: "1".repeat(25) } });
+    fireEvent.change(screen.getByLabelText(/Nombre y Apellido/i), { target: { value: "María López" } });
+    fireEvent.change(screen.getByLabelText(/Teléfono WhatsApp/i), { target: { value: "+5491155550101" } });
+    fireEvent.click(screen.getByRole("button", { name: /Continuar/i }));
+    expect(screen.getByText(/entre 6 y 20 dígitos/i)).toBeInTheDocument();
+
+    // Fix DNI and reach Step 3
+    fireEvent.change(screen.getByLabelText(/DNI/i), { target: { value: "28451990" } });
+    fireEvent.click(screen.getByRole("button", { name: /Continuar/i }));
+    await waitFor(() => expect(screen.getByRole("button", { name: /Ver Horarios Disponibles/i })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: /Ver Horarios Disponibles/i }));
+
+    // BUG-09 & BUG-16: 422 error on /hold is localized and NOT cleared by loadSlots
+    await waitFor(() => expect(screen.getByRole("button", { name: /Dr\. Martín Gómez/i })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: /Dr\. Martín Gómez/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/no puede superar los 120 caracteres/i)).toBeInTheDocument();
+    });
+
+    // Retry hold -> Step 4 -> Step 5 -> Cancel updates header (BUG-10)
+    fireEvent.click(screen.getByRole("button", { name: /Dr\. Martín Gómez/i }));
+    await waitFor(() => expect(screen.getByRole("button", { name: /Omitir y Confirmar Turno/i })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: /Omitir y Confirmar Turno/i }));
+    await waitFor(() => expect(screen.getByText(/¡Turno confirmado correctamente!/i)).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole("button", { name: /Cancelar este turno/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Turno cancelado y horario liberado/i)).toBeInTheDocument();
+      expect(screen.queryByText(/¡Turno confirmado correctamente!/i)).not.toBeInTheDocument();
+    });
+  });
+
+  it("BUG-11, BUG-15 & BUG-19: resets WA meta on phone change, searches partial DNI with q, and clears Admin tab errors", async () => {
+    // 1. BUG-11: WhatsApp simulator clears lastMeta/quick_options on phone change
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.includes("/api/v1/whatsapp/simulator/message") && init?.method === "POST") {
+        return mockJson({
+          id_sesion: "s1",
+          telefono_whatsapp: "+5491155550101",
+          modo_actual: "HANDOFF_RECEPCION",
+          motor_configurado: "REGLAS",
+          modo_operacion: "HIBRIDO",
+          estado_ticket: "ABIERTO",
+          respuesta: "Derivado a recepción.",
+          quick_options: ["1 - Reservar turno"],
+          handoff_triggered: true,
+          guardrail_triggered: true,
+          fallback_triggered: false,
+          paciente_id: "p1",
+          paciente_nombre: "María López",
+          llm_usage: null,
+        });
+      }
+      if (url.includes("/api/v1/whatsapp/simulator/session")) {
+        if (url.includes("55550101")) {
+          return mockJson({
+            id_sesion: "s1",
+            id_paciente: "p1",
+            paciente_dni: "28451990",
+            paciente_nombre: "María López",
+            telefono_whatsapp: "+5491155550101",
+            modo_actual: "HANDOFF_RECEPCION",
+            estado_ticket: "ABIERTO",
+            es_alerta_cancelacion_tardia: false,
+            id_recepcionista_asignado: null,
+            recepcionista_nombre: null,
+            resumen_contexto: { mensajes: [{ sender: "bot", text: "Derivado a recepción." }] },
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          });
+        }
+        return mockJson(null);
+      }
+      return mockJson([]);
+    });
+
+    const { unmount } = render(<AppWithRouter initialEntries={["/whatsapp-sim"]} />);
+    fireEvent.change(screen.getByPlaceholderText(/Escribí un mensaje como paciente/i), {
+      target: { value: "Tengo fiebre" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Enviar/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Sesión: HANDOFF_RECEPCION/i)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "1 - Reservar turno" })).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByLabelText(/Número WhatsApp del paciente/i), {
+      target: { value: "+5491155559999" },
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByText(/Sesión: HANDOFF_RECEPCION/i)).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "1 - Reservar turno" })).not.toBeInTheDocument();
+    });
+    unmount();
+
+    // 2. BUG-15: Partial DNI search sends `q=` instead of exact `dni=`
+    window.sessionStorage.setItem("turnosmed-access-token", "tok-rec-search");
+    window.sessionStorage.setItem("turnosmed-user", JSON.stringify(RECEPCION_USER));
+    const patientUrls: string[] = [];
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/auth/me")) return mockJson(RECEPCION_USER);
+      if (url.endsWith("/api/v1/auth/session-status")) {
+        return mockJson({
+          authenticated: true,
+          idle_seconds: 5,
+          remaining_seconds: 1795,
+          timeout_minutes: 30,
+          warning_minutes: 28,
+          warning_active: false,
+          ultima_actividad: new Date().toISOString(),
+        });
+      }
+      if (url.includes("/api/v1/patients")) {
+        patientUrls.push(url);
+        return mockJson([]);
+      }
+      return mockJson([]);
+    });
+
+    const dirView = render(<AppWithRouter initialEntries={["/recepcion/pacientes"]} />);
+    await waitFor(() => expect(screen.getByPlaceholderText(/DNI/i)).toBeInTheDocument());
+    fireEvent.change(screen.getByPlaceholderText(/DNI/i), { target: { value: "2845" } });
+    fireEvent.click(screen.getByRole("button", { name: /Buscar/i }));
+    await waitFor(() => {
+      expect(patientUrls.some((u) => u.includes("q=2845") && !u.includes("dni=2845"))).toBe(true);
+    });
+    dirView.unmount();
+
+    // 3. BUG-19: Switching tabs in AdminUsersView clears previous form errors
+    window.sessionStorage.setItem("turnosmed-access-token", "tok-admin-tab");
+    window.sessionStorage.setItem("turnosmed-user", JSON.stringify(ADMIN_USER));
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/auth/me")) return mockJson(ADMIN_USER);
+      if (url.endsWith("/api/v1/auth/session-status")) {
+        return mockJson({
+          authenticated: true,
+          idle_seconds: 5,
+          remaining_seconds: 1795,
+          timeout_minutes: 30,
+          warning_minutes: 28,
+          warning_active: false,
+          ultima_actividad: new Date().toISOString(),
+        });
+      }
+      if (url.endsWith("/api/v1/admin/users") && init?.method === "POST") {
+        return mockJson({ detail: "La contraseña debe incluir al menos una letra mayúscula." }, 400);
+      }
+      return mockJson([]);
+    });
+
+    render(<AppWithRouter initialEntries={["/admin/usuarios"]} />);
+    await waitFor(() => expect(screen.getByRole("button", { name: /Nuevo Usuario/i })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: /Nuevo Usuario/i }));
+    fireEvent.change(screen.getByPlaceholderText(/Mayúscula, minúscula y número/i), { target: { value: "abcdefgh" } });
+    fireEvent.change(screen.getByPlaceholderText(/MN-145820/i), { target: { value: "MN-999999" } });
+    const textInputs = document.querySelectorAll("form input");
+    fireEvent.change(textInputs[0]!, { target: { value: "Dr. Prueba" } });
+    fireEvent.change(textInputs[1]!, { target: { value: "dr.prueba@turnosmed.local" } });
+    fireEvent.click(screen.getByRole("button", { name: /Crear Usuario/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/al menos una letra mayúscula/i)).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Especialidades y Agendas Base/i }));
+    expect(screen.queryByText(/al menos una letra mayúscula/i)).not.toBeInTheDocument();
+  });
 });

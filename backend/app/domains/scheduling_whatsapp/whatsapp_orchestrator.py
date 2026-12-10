@@ -325,6 +325,7 @@ def _execute_cancel_flow(
         db,
         target_turno.id_turno,
         PublicCancelRequest(dni=patient.dni, motivo=reason_text or "Cancelación por WhatsApp"),
+        create_handoff=False,
     )
     if res.cancelled_automatically:
         ctx["step"] = "MENU"
@@ -575,6 +576,13 @@ def process_incoming_whatsapp_message(
             ctx["pending_hold_id"] = None
             ctx["step"] = "MENU"
             return _finish("Liberamos el horario bloqueado.\n" + _menu_text(patient.nombre_completo), _MENU_OPTIONS)
+
+        if not detect_clinical_content(clean_msg) and not detect_prompt_injection(clean_msg):
+            return _finish(
+                "Tenés un horario pre-reservado pendiente de confirmación (bloqueo temporal de 5 minutos). "
+                "Escribí OMITIR / CONFIRMAR para confirmar tu turno o CANCELAR para liberar el horario y elegir otro.",
+                ["OMITIR y confirmar", "CANCELAR"],
+            )
 
     # --- STEP 4: Slot Selection when slots were just offered ---
     if ctx.get("step") == "SELECT_SLOT" and clean_msg.isdigit():
