@@ -1,0 +1,311 @@
+{
+    "collected_at":  "2026-12-10T00:30:34.4284103Z",
+    "backend_url":  "https://turnosmed-backend-yenu.onrender.com",
+    "frontend_url":  "https://turnosmed-utn.netlify.app",
+    "llm_scheduling_turn":  {
+                                "id_sesion":  "2817e0fb-d4e2-40fa-ad02-d949f01fc1d8",
+                                "telefono_whatsapp":  "+5491190951139",
+                                "modo_operacion":  "HIBRIDO",
+                                "motor_configurado":  "LLM",
+                                "modo_actual":  "BOT_REGLAS",
+                                "estado_ticket":  "ABIERTO",
+                                "paciente_identificado":  true,
+                                "paciente_nombre":  "Roberto DÃ­az",
+                                "respuesta":  "(Asistente IA temporalmente no disponible; usando menÃº estructurado)\nNo reconocÃ­ esa opciÃ³n.\nHola Roberto DÃ­az. ElegÃ­ una opciÃ³n:\n1) Reservar turno\n2) Consultar mis turnos\n3) Cancelar un turno\n4) Confirmar asistencia\n0) Hablar con RecepciÃ³n",
+                                "quick_options":  [
+                                                      "1 - Reservar turno",
+                                                      "2 - Consultar mis turnos",
+                                                      "3 - Cancelar un turno",
+                                                      "4 - Confirmar asistencia",
+                                                      "0 - Hablar con RecepciÃ³n"
+                                                  ],
+                                "handoff_triggered":  false,
+                                "guardrail_triggered":  false,
+                                "fallback_triggered":  true,
+                                "llm_usage":  {
+                                                  "provider":  "groq",
+                                                  "model":  "llama-3.3-70b-versatile",
+                                                  "http_status":  503,
+                                                  "status":  "fallback_rules",
+                                                  "prompt_tokens":  0,
+                                                  "completion_tokens":  0,
+                                                  "total_tokens":  0,
+                                                  "latency_ms":  768.59,
+                                                  "guardrail_triggered":  false,
+                                                  "fallback_triggered":  true
+                                              }
+                            },
+    "llm_rn04_guardrail_turn":  {
+                                    "id_sesion":  "2817e0fb-d4e2-40fa-ad02-d949f01fc1d8",
+                                    "telefono_whatsapp":  "+5491190951139",
+                                    "modo_operacion":  "HIBRIDO",
+                                    "motor_configurado":  "LLM",
+                                    "modo_actual":  "HANDOFF_RECEPCION",
+                                    "estado_ticket":  "ABIERTO",
+                                    "paciente_identificado":  true,
+                                    "paciente_nombre":  "Roberto DÃ­az",
+                                    "respuesta":  "Por seguridad mÃ©dica (RN-04), no podemos responder sobre sÃ­ntomas, diagnÃ³sticos ni medicaciÃ³n ni acceder a tu historia clÃ­nica. Derivamos tu consulta a RecepciÃ³n de inmediato.",
+                                    "quick_options":  [
+
+                                                      ],
+                                    "handoff_triggered":  true,
+                                    "guardrail_triggered":  true,
+                                    "fallback_triggered":  false,
+                                    "llm_usage":  {
+                                                      "provider":  "groq",
+                                                      "model":  "llama-3.3-70b-versatile",
+                                                      "http_status":  200,
+                                                      "status":  "blocked_rn04",
+                                                      "prompt_tokens":  0,
+                                                      "completion_tokens":  0,
+                                                      "total_tokens":  0,
+                                                      "latency_ms":  0.0,
+                                                      "guardrail_triggered":  true,
+                                                      "fallback_triggered":  false
+                                                  }
+                                },
+    "metrics_snapshot":  {
+                             "service":  "TurnosMed",
+                             "version":  "0.1.0",
+                             "environment":  "production",
+                             "started_at":  "2026-12-10T00:05:30.505125+00:00",
+                             "uptime_seconds":  1499.5,
+                             "http":  {
+                                          "total_requests":  394,
+                                          "status_classes":  {
+                                                                 "4xx":  4,
+                                                                 "2xx":  390
+                                                             },
+                                          "status_codes":  {
+                                                               "405":  2,
+                                                               "200":  389,
+                                                               "403":  2,
+                                                               "201":  1
+                                                           },
+                                          "latency":  {
+                                                          "avg_ms":  1181.18,
+                                                          "min_ms":  0.28,
+                                                          "max_ms":  4535.38,
+                                                          "p95_ms":  1710.15
+                                                      }
+                                      },
+                             "llm":  {
+                                         "total_calls":  2,
+                                         "error_calls":  2,
+                                         "guardrail_blocks":  1,
+                                         "fallback_triggers":  1,
+                                         "prompt_tokens":  0,
+                                         "completion_tokens":  0,
+                                         "total_tokens":  0,
+                                         "by_provider":  {
+                                                             "groq":  2
+                                                         },
+                                         "latency":  {
+                                                         "avg_ms":  384.3,
+                                                         "min_ms":  0.0,
+                                                         "max_ms":  768.59,
+                                                         "p95_ms":  768.59
+                                                     }
+                                     },
+                             "privacy_notice":  "TelemetrÃ­a estrictamente tÃ©cnica sin datos personales ni clÃ­nicos (Ley 25.326)."
+                         },
+    "telemetry_recent_events":  [
+                                    {
+                                        "timestamp":  "2026-12-10T00:30:30.403825+00:00",
+                                        "event":  "http.request",
+                                        "request_id":  "96ffda53-2aa2-4813-99a6-42ad5588ac93",
+                                        "http":  {
+                                                     "method":  "GET",
+                                                     "path":  "/api/health",
+                                                     "status_code":  200,
+                                                     "latency_ms":  1162.06
+                                                 }
+                                    },
+                                    {
+                                        "timestamp":  "2026-12-10T00:30:30.004594+00:00",
+                                        "event":  "http.request",
+                                        "request_id":  "ca96afad-7bdb-4208-8345-9f5a22b701c0",
+                                        "http":  {
+                                                     "method":  "GET",
+                                                     "path":  "/api/metrics",
+                                                     "status_code":  200,
+                                                     "latency_ms":  1.06
+                                                 }
+                                    },
+                                    {
+                                        "timestamp":  "2026-12-10T00:30:29.761152+00:00",
+                                        "event":  "http.request",
+                                        "request_id":  "e19927c9-34f0-4015-8c28-2a91092906d5",
+                                        "http":  {
+                                                     "method":  "POST",
+                                                     "path":  "/api/v1/whatsapp/simulator/message",
+                                                     "status_code":  200,
+                                                     "latency_ms":  1580.76
+                                                 },
+                                        "payload":  {
+                                                        "telefono_whatsapp":  "[REDACTED]",
+                                                        "mensaje":  "Tengo fiebre y dolor en el pecho"
+                                                    }
+                                    },
+                                    {
+                                        "timestamp":  "2026-12-10T00:30:28.902340+00:00",
+                                        "event":  "llm.inference",
+                                        "request_id":  "e19927c9-34f0-4015-8c28-2a91092906d5",
+                                        "ai_usage":  {
+                                                         "provider":  "groq",
+                                                         "model":  "llama-3.3-70b-versatile",
+                                                         "http_status":  200,
+                                                         "status":  "blocked_rn04",
+                                                         "prompt_tokens":  0,
+                                                         "completion_tokens":  0,
+                                                         "total_tokens":  0,
+                                                         "latency_ms":  0.0,
+                                                         "guardrail_triggered":  true,
+                                                         "fallback_triggered":  false
+                                                     }
+                                    },
+                                    {
+                                        "timestamp":  "2026-12-10T00:30:27.910302+00:00",
+                                        "event":  "http.request",
+                                        "request_id":  "e6e080f8-492d-4297-aba6-600dc08d4e0e",
+                                        "http":  {
+                                                     "method":  "POST",
+                                                     "path":  "/api/v1/whatsapp/simulator/message",
+                                                     "status_code":  200,
+                                                     "latency_ms":  3322.87
+                                                 },
+                                        "payload":  {
+                                                        "telefono_whatsapp":  "[REDACTED]",
+                                                        "mensaje":  "Hola, quiero sacar un turno con cardiologia"
+                                                    }
+                                    },
+                                    {
+                                        "timestamp":  "2026-12-10T00:30:27.058102+00:00",
+                                        "event":  "llm.inference",
+                                        "request_id":  "e6e080f8-492d-4297-aba6-600dc08d4e0e",
+                                        "ai_usage":  {
+                                                         "provider":  "groq",
+                                                         "model":  "llama-3.3-70b-versatile",
+                                                         "http_status":  503,
+                                                         "status":  "fallback_rules",
+                                                         "prompt_tokens":  0,
+                                                         "completion_tokens":  0,
+                                                         "total_tokens":  0,
+                                                         "latency_ms":  768.59,
+                                                         "guardrail_triggered":  false,
+                                                         "fallback_triggered":  true
+                                                     }
+                                    },
+                                    {
+                                        "timestamp":  "2026-12-10T00:30:25.297793+00:00",
+                                        "event":  "http.request",
+                                        "request_id":  "9cf55a91-60cd-4b2f-9452-bef8e960d6ca",
+                                        "http":  {
+                                                     "method":  "GET",
+                                                     "path":  "/api/health",
+                                                     "status_code":  200,
+                                                     "latency_ms":  1056.24
+                                                 }
+                                    },
+                                    {
+                                        "timestamp":  "2026-12-10T00:30:24.341399+00:00",
+                                        "event":  "http.request",
+                                        "request_id":  "a085ba65-11a8-445c-b2c8-5eaf4730e166",
+                                        "http":  {
+                                                     "method":  "POST",
+                                                     "path":  "/api/v1/whatsapp/simulator/message",
+                                                     "status_code":  200,
+                                                     "latency_ms":  1679.29
+                                                 },
+                                        "payload":  {
+                                                        "telefono_whatsapp":  "[REDACTED]",
+                                                        "reset_session":  true,
+                                                        "mensaje":  "22104551"
+                                                    }
+                                    },
+                                    {
+                                        "timestamp":  "2026-12-10T00:30:22.341217+00:00",
+                                        "event":  "http.request",
+                                        "request_id":  "04fa5215-f3d4-43cc-b5e7-0d63e1b6f693",
+                                        "http":  {
+                                                     "method":  "PUT",
+                                                     "path":  "/api/v1/admin/parameters",
+                                                     "status_code":  200,
+                                                     "latency_ms":  2440.41
+                                                 },
+                                        "payload":  {
+                                                        "motor_bot":  "LLM"
+                                                    }
+                                    },
+                                    {
+                                        "timestamp":  "2026-12-10T00:30:20.449606+00:00",
+                                        "event":  "http.request",
+                                        "request_id":  "61f35062-d011-49ea-a702-45fe3ada7d77",
+                                        "http":  {
+                                                     "method":  "GET",
+                                                     "path":  "/api/health",
+                                                     "status_code":  200,
+                                                     "latency_ms":  1208.47
+                                                 }
+                                    },
+                                    {
+                                        "timestamp":  "2026-12-10T00:30:19.605867+00:00",
+                                        "event":  "http.request",
+                                        "request_id":  "e36b3a7e-ae6d-4192-bdb5-26cb1ecacfd4",
+                                        "http":  {
+                                                     "method":  "GET",
+                                                     "path":  "/api/v1/admin/parameters",
+                                                     "status_code":  200,
+                                                     "latency_ms":  1536.87
+                                                 }
+                                    },
+                                    {
+                                        "timestamp":  "2026-12-10T00:30:17.632044+00:00",
+                                        "event":  "http.request",
+                                        "request_id":  "f04a1cbb-9da0-47ab-b565-413fa3e275d7",
+                                        "http":  {
+                                                     "method":  "POST",
+                                                     "path":  "/api/v1/auth/login",
+                                                     "status_code":  200,
+                                                     "latency_ms":  3177.33
+                                                 },
+                                        "payload":  {
+                                                        "password":  "[REDACTED]",
+                                                        "email":  "[REDACTED]"
+                                                    }
+                                    },
+                                    {
+                                        "timestamp":  "2026-12-10T00:30:15.807051+00:00",
+                                        "event":  "http.request",
+                                        "request_id":  "46179b4b-010d-4406-b1a0-dc5ad3beb702",
+                                        "http":  {
+                                                     "method":  "GET",
+                                                     "path":  "/api/health",
+                                                     "status_code":  200,
+                                                     "latency_ms":  1565.97
+                                                 }
+                                    },
+                                    {
+                                        "timestamp":  "2026-12-10T00:30:11.269722+00:00",
+                                        "event":  "http.request",
+                                        "request_id":  "f8aa9b23-10b5-42bf-913e-336d25d95102",
+                                        "http":  {
+                                                     "method":  "GET",
+                                                     "path":  "/api/health",
+                                                     "status_code":  200,
+                                                     "latency_ms":  1565.97
+                                                 }
+                                    },
+                                    {
+                                        "timestamp":  "2026-12-10T00:30:10.613580+00:00",
+                                        "event":  "http.request",
+                                        "request_id":  "1bc5e90f-1a47-43cf-986c-5fb210529a88",
+                                        "http":  {
+                                                     "method":  "GET",
+                                                     "path":  "/api/health",
+                                                     "status_code":  200,
+                                                     "latency_ms":  1371.67
+                                                 }
+                                    }
+                                ]
+}
