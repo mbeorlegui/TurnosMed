@@ -35,6 +35,7 @@ import {
   formatDateAR,
   formatDateTimeAR,
   formatTimeAR,
+  isValidIsoDate,
   todayIsoDate,
   validateAttachmentFile,
 } from "../../lib/format";
@@ -85,6 +86,7 @@ export function PublicBookingPage() {
   const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
   const [attachmentUploadedName, setAttachmentUploadedName] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [releasingHold, setReleasingHold] = useState(false);
 
   // Step 5: Confirmed voucher + optional RN-06 cancel demo
   const [confirmedTurno, setConfirmedTurno] = useState<TurnoResponse | null>(null);
@@ -109,6 +111,11 @@ export function PublicBookingPage() {
 
   // Load slots when entering Step 3 or changing filters
   const loadSlots = useCallback(async () => {
+    if (!isValidIsoDate(fromDate)) {
+      setSlots([]);
+      setLoadingSlots(false);
+      return;
+    }
     setLoadingSlots(true);
     setError(null);
     try {
@@ -268,6 +275,27 @@ export function PublicBookingPage() {
     }
   };
 
+  const handleReleaseHoldAndBack = async () => {
+    if (heldTurno && ttlSeconds > 0) {
+      setReleasingHold(true);
+      try {
+        await apiPublicCancelAppointment(
+          heldTurno.id_turno,
+          dni.replace(/\D/g, ""),
+          "Cambio de horario antes de confirmar desde Portal Web"
+        );
+      } catch {
+        // Ignore if hold already expired or was released
+      } finally {
+        setReleasingHold(false);
+      }
+    }
+    setHeldTurno(null);
+    setAttachmentFile(null);
+    setError(null);
+    setStep(3);
+  };
+
   const resetAll = () => {
     setStep(1);
     setHeldTurno(null);
@@ -282,6 +310,7 @@ export function PublicBookingPage() {
   const filteredProfs = selectedSpecialtyId
     ? professionals.filter((p) => p.especialidades.some((e) => e.id_especialidad === selectedSpecialtyId))
     : professionals;
+  const hasNoProfessionalsForSpecialty = Boolean(selectedSpecialtyId) && filteredProfs.length === 0;
 
   return (
     <div className="flex min-h-screen flex-col bg-clinical-surface text-slate-900 dark:bg-slate-950 dark:text-slate-100">
@@ -568,17 +597,36 @@ export function PublicBookingPage() {
                     <select
                       id="pub-prof"
                       value={selectedProfId}
+                      disabled={hasNoProfessionalsForSpecialty}
                       onChange={(e) => setSelectedProfId(e.target.value)}
-                      className="mt-1.5 w-full rounded-lg border border-clinical-border bg-white px-3 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-950"
+                      className="mt-1.5 w-full rounded-lg border border-clinical-border bg-white px-3 py-2.5 text-sm disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500 dark:border-slate-700 dark:bg-slate-950 dark:disabled:bg-slate-900"
                     >
-                      <option value="">Cualquier profesional disponible</option>
-                      {filteredProfs.map((p) => (
-                        <option key={p.id_usuario} value={p.id_usuario}>
-                          {p.nombre_completo} · Mat. {p.numero_matricula}
-                        </option>
-                      ))}
+                      {hasNoProfessionalsForSpecialty ? (
+                        <option value="">Sin profesionales con agenda disponible</option>
+                      ) : (
+                        <>
+                          <option value="">Cualquier profesional disponible</option>
+                          {filteredProfs.map((p) => (
+                            <option key={p.id_usuario} value={p.id_usuario}>
+                              {p.nombre_completo} · Mat. {p.numero_matricula}
+                            </option>
+                          ))}
+                        </>
+                      )}
                     </select>
                   </div>
+                </div>
+              )}
+
+              {!loadingCatalog && hasNoProfessionalsForSpecialty && (
+                <div
+                  role="status"
+                  className="flex items-start gap-2.5 rounded-lg border border-amber-300 bg-clinical-amber-soft px-4 py-3 text-xs text-amber-950 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-100"
+                >
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>
+                    Esta especialidad no tiene profesionales con agenda disponible actualmente. Elegí otra especialidad o consultá con Recepción por WhatsApp.
+                  </span>
                 </div>
               )}
 
@@ -593,8 +641,9 @@ export function PublicBookingPage() {
                 </button>
                 <button
                   type="button"
+                  disabled={loadingCatalog || hasNoProfessionalsForSpecialty}
                   onClick={() => setStep(3)}
-                  className="inline-flex items-center gap-2 rounded-lg bg-clinical-teal px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800 dark:bg-teal-600"
+                  className="inline-flex items-center gap-2 rounded-lg bg-clinical-teal px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-teal-600"
                 >
                   Ver Horarios Disponibles
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -620,6 +669,11 @@ export function PublicBookingPage() {
                     min={todayIsoDate()}
                     value={fromDate}
                     onChange={(e) => setFromDate(e.target.value)}
+                    onBlur={() => {
+                      if (!isValidIsoDate(fromDate)) {
+                        setFromDate(todayIsoDate());
+                      }
+                    }}
                     className="rounded-lg border border-clinical-border bg-white px-3 py-1.5 text-xs tabular-nums dark:border-slate-700 dark:bg-slate-950"
                   />
                 </div>
@@ -711,11 +765,12 @@ export function PublicBookingPage() {
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-clinical-border pt-4 dark:border-slate-800">
                 <button
                   type="button"
-                  onClick={() => setStep(3)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-clinical-border px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200"
+                  disabled={confirming || releasingHold}
+                  onClick={() => void handleReleaseHoldAndBack()}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-clinical-border px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200"
                 >
                   <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                  Elegir otro horario
+                  {releasingHold ? "Liberando horario..." : "Elegir otro horario"}
                 </button>
 
                 <div className="flex flex-wrap gap-2.5">

@@ -274,7 +274,7 @@ export function AppShell({ children, pendingHandoffCount = 0, onPatientCreated }
         )}
 
         {/* Main Workspace */}
-        <main className="min-w-0 flex-1 overflow-x-hidden">{children}</main>
+        <main className="min-w-0 flex-1 overflow-x-clip">{children}</main>
       </div>
 
       {/* 28-minute Inactivity Warning Modal (RF-08 / H-01 / CA-04) */}
