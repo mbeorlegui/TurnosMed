@@ -231,7 +231,7 @@ jobs:
         if: steps.check_auth.outputs.enabled == 'true'
         working-directory: frontend
         env:
-          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'https://turnosmed-backend.onrender.com' }}
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'https://turnosmed-backend-yenu.onrender.com' }}
           VITE_DEMO_MODE: ${{ vars.VITE_DEMO_MODE || 'true' }}
         run: npm run build
 
