@@ -81,7 +81,7 @@ describe("TurnosMed Frontend Phase 8 (RBAC, 2FA, HCE Banner, Portal TTL & Dark M
 
     render(<AppWithRouter initialEntries={["/login"]} />);
 
-    expect(screen.getByText(/Acceso al Personal del Consultorio/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Acceso al Personal del Consultorio/i)).toBeInTheDocument();
 
     const themeBtn = screen.getByRole("button", { name: /Cambiar a modo nocturno/i });
     fireEvent.click(themeBtn);
@@ -303,7 +303,7 @@ describe("TurnosMed Frontend Phase 8 (RBAC, 2FA, HCE Banner, Portal TTL & Dark M
 
     render(<AppWithRouter initialEntries={["/reservar"]} />);
 
-    fireEvent.change(screen.getByLabelText(/DNI/i), { target: { value: "30111222" } });
+    fireEvent.change(await screen.findByLabelText(/DNI/i), { target: { value: "30111222" } });
     fireEvent.change(screen.getByLabelText(/Nombre y Apellido/i), { target: { value: "María López" } });
     fireEvent.change(screen.getByLabelText(/Teléfono WhatsApp/i), { target: { value: "+5491155550101" } });
     fireEvent.click(screen.getByRole("button", { name: /Continuar/i }));
@@ -375,7 +375,7 @@ describe("TurnosMed Frontend Phase 8 (RBAC, 2FA, HCE Banner, Portal TTL & Dark M
 
     render(<AppWithRouter initialEntries={["/whatsapp-sim"]} />);
 
-    fireEvent.click(screen.getByRole("button", { name: /Tengo fiebre y dolor fuerte en el pecho/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /Tengo fiebre y dolor fuerte en el pecho/i }));
 
     await waitFor(() => {
       expect(screen.getByText(/Guardarraíl RN-04 Activado/i)).toBeInTheDocument();

@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -25,10 +26,8 @@ interface AuthContextValue {
   token: string | null;
   user: UserPublic | null;
   bootstrapping: boolean;
-  remainingSeconds: number | null;
   timeoutMinutes: number;
   warningMinutes: number;
-  warningActive: boolean;
   sessionNotice: string | null;
   clearSessionNotice: () => void;
   establishSession: (params: {
@@ -44,7 +43,16 @@ interface AuthContextValue {
   simulateDemoTimeout: () => Promise<void>;
 }
 
+interface SessionTimerContextValue {
+  remainingSeconds: number | null;
+  warningActive: boolean;
+}
+
 const AuthContext = createContext<AuthContextValue | null>(null);
+const SessionTimerContext = createContext<SessionTimerContextValue>({
+  remainingSeconds: null,
+  warningActive: false,
+});
 
 function readStoredToken(): string | null {
   try {
@@ -260,30 +268,58 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [token, timeoutMinutes, warningMinutes, handleAutoTimeout]);
 
+  const clearSessionNotice = useCallback(() => setSessionNotice(null), []);
+  const simulateDemoWarning = useCallback(() => {
+    setRemainingSeconds(120);
+    setWarningActive(true);
+  }, []);
+
+  const authValue = useMemo<AuthContextValue>(
+    () => ({
+      token,
+      user,
+      bootstrapping,
+      timeoutMinutes,
+      warningMinutes,
+      sessionNotice,
+      clearSessionNotice,
+      establishSession,
+      keepSessionAlive,
+      logout,
+      registerDraftAutosave,
+      simulateDemoWarning,
+      simulateDemoTimeout: handleAutoTimeout,
+    }),
+    [
+      token,
+      user,
+      bootstrapping,
+      timeoutMinutes,
+      warningMinutes,
+      sessionNotice,
+      clearSessionNotice,
+      establishSession,
+      keepSessionAlive,
+      logout,
+      registerDraftAutosave,
+      simulateDemoWarning,
+      handleAutoTimeout,
+    ]
+  );
+
+  const timerValue = useMemo<SessionTimerContextValue>(
+    () => ({
+      remainingSeconds,
+      warningActive,
+    }),
+    [remainingSeconds, warningActive]
+  );
+
   return (
-    <AuthContext.Provider
-      value={{
-        token,
-        user,
-        bootstrapping,
-        remainingSeconds,
-        timeoutMinutes,
-        warningMinutes,
-        warningActive,
-        sessionNotice,
-        clearSessionNotice: () => setSessionNotice(null),
-        establishSession,
-        keepSessionAlive,
-        logout,
-        registerDraftAutosave,
-        simulateDemoWarning: () => {
-          setRemainingSeconds(120);
-          setWarningActive(true);
-        },
-        simulateDemoTimeout: handleAutoTimeout,
-      }}
-    >
-      {children}
+    <AuthContext.Provider value={authValue}>
+      <SessionTimerContext.Provider value={timerValue}>
+        {children}
+      </SessionTimerContext.Provider>
     </AuthContext.Provider>
   );
 }
@@ -294,4 +330,8 @@ export function useAuth(): AuthContextValue {
     throw new Error("useAuth debe usarse dentro de AuthProvider");
   }
   return ctx;
+}
+
+export function useSessionTimer(): SessionTimerContextValue {
+  return useContext(SessionTimerContext);
 }

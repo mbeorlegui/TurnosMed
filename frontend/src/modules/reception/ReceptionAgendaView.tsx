@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Suspense, lazy, useCallback, useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   AlertCircle,
@@ -36,7 +36,11 @@ import type {
   TurnoResponse,
   WaitingRoomResponse,
 } from "../../types/api";
-import { AdminAttachmentsDrawer } from "./AdminAttachmentsDrawer";
+const AdminAttachmentsDrawer = lazy(() =>
+  import("./AdminAttachmentsDrawer").then((m) => ({
+    default: m.AdminAttachmentsDrawer,
+  }))
+);
 
 interface ReceptionAgendaViewProps {
   doctorOnlyMode?: boolean;
@@ -876,12 +880,14 @@ export function ReceptionAgendaView({
       </div>
 
       {attContext && (
-        <AdminAttachmentsDrawer
-          patientId={attContext.patientId}
-          patientName={attContext.patientName}
-          turnoId={attContext.turnoId}
-          onClose={() => setAttContext(null)}
-        />
+        <Suspense fallback={null}>
+          <AdminAttachmentsDrawer
+            patientId={attContext.patientId}
+            patientName={attContext.patientName}
+            turnoId={attContext.turnoId}
+            onClose={() => setAttContext(null)}
+          />
+        </Suspense>
       )}
     </div>
   );

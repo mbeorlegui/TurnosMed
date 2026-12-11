@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { Suspense, lazy, useCallback, useEffect, useState, type ReactNode } from "react";
 import {
   BrowserRouter,
   Link,
@@ -9,23 +9,77 @@ import {
 } from "react-router-dom";
 import { ShieldAlert } from "lucide-react";
 
-import { AppShell } from "./components/AppShell";
 import { PanelSkeleton } from "./components/Skeleton";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { ThemeProvider } from "./context/ThemeContext";
 import { apiListHandoffTickets } from "./lib/api";
-import { AdminAuditView } from "./modules/admin/AdminAuditView";
-import { AdminBotConfigView } from "./modules/admin/AdminBotConfigView";
-import { AdminSecurityBackupsView } from "./modules/admin/AdminSecurityBackupsView";
-import { AdminUsersView } from "./modules/admin/AdminUsersView";
-import { AuthPage, homeRouteForUser } from "./modules/auth/AuthPage";
-import { MedicalHceView } from "./modules/medical-hce/MedicalHceView";
-import { PublicBookingPage } from "./modules/public-portal/PublicBookingPage";
-import { HandoffInboxView } from "./modules/reception/HandoffInboxView";
-import { PatientsDirectoryView } from "./modules/reception/PatientsDirectoryView";
-import { ReceptionAgendaView } from "./modules/reception/ReceptionAgendaView";
-import { WhatsAppSimulatorPage } from "./modules/whatsapp-simulator/WhatsAppSimulatorPage";
+import { homeRouteForUser } from "./lib/routes";
 import type { RolUsuario } from "./types/api";
+
+const AppShell = lazy(() =>
+  import("./components/AppShell").then((m) => ({ default: m.AppShell }))
+);
+const AuthPage = lazy(() =>
+  import("./modules/auth/AuthPage").then((m) => ({ default: m.AuthPage }))
+);
+const PublicBookingPage = lazy(() =>
+  import("./modules/public-portal/PublicBookingPage").then((m) => ({
+    default: m.PublicBookingPage,
+  }))
+);
+const WhatsAppSimulatorPage = lazy(() =>
+  import("./modules/whatsapp-simulator/WhatsAppSimulatorPage").then((m) => ({
+    default: m.WhatsAppSimulatorPage,
+  }))
+);
+const ReceptionAgendaView = lazy(() =>
+  import("./modules/reception/ReceptionAgendaView").then((m) => ({
+    default: m.ReceptionAgendaView,
+  }))
+);
+const HandoffInboxView = lazy(() =>
+  import("./modules/reception/HandoffInboxView").then((m) => ({
+    default: m.HandoffInboxView,
+  }))
+);
+const PatientsDirectoryView = lazy(() =>
+  import("./modules/reception/PatientsDirectoryView").then((m) => ({
+    default: m.PatientsDirectoryView,
+  }))
+);
+const MedicalHceView = lazy(() =>
+  import("./modules/medical-hce/MedicalHceView").then((m) => ({
+    default: m.MedicalHceView,
+  }))
+);
+const AdminUsersView = lazy(() =>
+  import("./modules/admin/AdminUsersView").then((m) => ({
+    default: m.AdminUsersView,
+  }))
+);
+const AdminBotConfigView = lazy(() =>
+  import("./modules/admin/AdminBotConfigView").then((m) => ({
+    default: m.AdminBotConfigView,
+  }))
+);
+const AdminSecurityBackupsView = lazy(() =>
+  import("./modules/admin/AdminSecurityBackupsView").then((m) => ({
+    default: m.AdminSecurityBackupsView,
+  }))
+);
+const AdminAuditView = lazy(() =>
+  import("./modules/admin/AdminAuditView").then((m) => ({
+    default: m.AdminAuditView,
+  }))
+);
+
+function RouteLoadingFallback() {
+  return (
+    <div className="mx-auto min-h-[60vh] max-w-4xl p-8">
+      <PanelSkeleton lines={6} />
+    </div>
+  );
+}
 
 function ForbiddenRoleView() {
   const { user } = useAuth();
@@ -106,12 +160,20 @@ function ProtectedRoleShell({
     (!requireHceRead || user.rol === "MEDICO" || user.permiso_hce_especial);
 
   return (
-    <AppShell
-      pendingHandoffCount={pendingHandoff}
-      onPatientCreated={() => setRefreshSignal((s) => s + 1)}
-    >
-      {allowed ? children({ refreshSignal, setPendingHandoff }) : <ForbiddenRoleView />}
-    </AppShell>
+    <Suspense fallback={<RouteLoadingFallback />}>
+      <AppShell
+        pendingHandoffCount={pendingHandoff}
+        onPatientCreated={() => setRefreshSignal((s) => s + 1)}
+      >
+        {allowed ? (
+          <Suspense fallback={<RouteLoadingFallback />}>
+            {children({ refreshSignal, setPendingHandoff })}
+          </Suspense>
+        ) : (
+          <ForbiddenRoleView />
+        )}
+      </AppShell>
+    </Suspense>
   );
 }
 
@@ -129,7 +191,8 @@ function RootRedirect() {
 
 export function AppRoutes() {
   return (
-    <Routes>
+    <Suspense fallback={<div className="min-h-screen bg-clinical-surface dark:bg-slate-950" />}>
+      <Routes>
       {/* Public Channels (No login required) */}
       <Route path="/login" element={<AuthPage />} />
       <Route path="/reservar" element={<PublicBookingPage />} />
@@ -233,6 +296,7 @@ export function AppRoutes() {
       <Route path="/" element={<RootRedirect />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </Suspense>
   );
 }
 
