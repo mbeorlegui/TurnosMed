@@ -11,9 +11,46 @@ from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.domains.security_admin.crypto import decode_jwt_token
+from app.domains.security_admin.crypto import ARGENTINA_TZ, decode_jwt_token
 from app.domains.security_admin.models import AuditoriaAccesoHCE, UsuarioInterno
-from app.domains.security_admin.service import get_or_create_parameters, record_audit_event
+from app.domains.security_admin.service import (
+    _is_password_expired,
+    get_or_create_parameters,
+    record_audit_event,
+)
+
+_REVOCATION_ACTIONS: tuple[str, ...] = (
+    "LOGOUT",
+    "SESION_EXPIRADA_TIMEOUT",
+    "CAMBIO_PASSWORD_EXITOSO",
+)
+
+
+def _check_token_not_revoked(db: Session, user_id: UUID, payload: dict[str, object]) -> None:
+    """BUG-22: Reject JWTs issued prior to the user's latest logout, inactivity timeout, or password change."""
+    raw_iat = payload.get("iat_ts", payload.get("iat"))
+    if not isinstance(raw_iat, (int, float)):
+        return
+    last_rev = db.scalar(
+        select(AuditoriaAccesoHCE)
+        .where(
+            AuditoriaAccesoHCE.id_usuario == user_id,
+            AuditoriaAccesoHCE.accion.in_(_REVOCATION_ACTIONS),
+        )
+        .order_by(desc(AuditoriaAccesoHCE.fecha_hora))
+        .limit(1)
+    )
+    if last_rev is None:
+        return
+    rev_dt = last_rev.fecha_hora
+    if rev_dt.tzinfo is None:
+        rev_dt = rev_dt.replace(tzinfo=timezone.utc)
+    if float(raw_iat) < rev_dt.timestamp():
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token revocado por cierre de sesión o cambio de contraseña. Iniciá sesión nuevamente.",
+            headers={"WWW-Authenticate": "Bearer", "X-Session-Expired-Reason": "token_revoked"},
+        )
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -58,8 +95,30 @@ def _resolve_authenticated_user(
             headers={"X-Session-Expired-Reason": "logged_out"},
         )
 
+    _check_token_not_revoked(db, user.id_usuario, payload)
+
     params = get_or_create_parameters(db)
     now_utc = datetime.now(timezone.utc)
+
+    # BUG-27: Enforce daily 2FA rollover past midnight (00:00 AR) and live password expiration
+    today_ar = now_utc.astimezone(ARGENTINA_TZ).date()
+    if user.fecha_ultimo_2fa_exitoso != today_ar:
+        user.ultima_actividad = None
+        db.add(user)
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Nuevo día calendario: se requiere verificación 2FA diaria (RF-08).",
+            headers={"X-Session-Expired-Reason": "daily_2fa_required"},
+        )
+
+    if _is_password_expired(user, params, now_utc):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Tu contraseña venció según la política del consultorio. Renovela para continuar.",
+            headers={"X-Session-Expired-Reason": "password_expired"},
+        )
+
     last_act = user.ultima_actividad
     if last_act.tzinfo is None:
         last_act = last_act.replace(tzinfo=timezone.utc)

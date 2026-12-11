@@ -6,6 +6,7 @@ import {
   Navigate,
   Route,
   Routes,
+  useLocation,
 } from "react-router-dom";
 import { ShieldAlert } from "lucide-react";
 
@@ -127,9 +128,21 @@ function RootRedirect() {
   return <Navigate to={user ? homeRouteForUser(user) : "/login"} replace />;
 }
 
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    if (typeof window !== "undefined" && typeof window.scrollTo === "function") {
+      window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+    }
+  }, [pathname]);
+  return null;
+}
+
 export function AppRoutes() {
   return (
-    <Routes>
+    <>
+      <ScrollToTop />
+      <Routes>
       {/* Public Channels (No login required) */}
       <Route path="/login" element={<AuthPage />} />
       <Route path="/reservar" element={<PublicBookingPage />} />
@@ -233,6 +246,7 @@ export function AppRoutes() {
       <Route path="/" element={<RootRedirect />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </>
   );
 }
 

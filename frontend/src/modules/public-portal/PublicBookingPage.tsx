@@ -35,6 +35,7 @@ import {
   formatDateAR,
   formatDateTimeAR,
   formatTimeAR,
+  isValidIsoDate,
   todayIsoDate,
   validateAttachmentFile,
 } from "../../lib/format";
@@ -85,6 +86,7 @@ export function PublicBookingPage() {
   const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
   const [attachmentUploadedName, setAttachmentUploadedName] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [releasingHold, setReleasingHold] = useState(false);
 
   // Step 5: Confirmed voucher + optional RN-06 cancel demo
   const [confirmedTurno, setConfirmedTurno] = useState<TurnoResponse | null>(null);
@@ -108,9 +110,16 @@ export function PublicBookingPage() {
   }, []);
 
   // Load slots when entering Step 3 or changing filters
-  const loadSlots = useCallback(async () => {
+  const loadSlots = useCallback(async (preserveError = false) => {
+    if (!isValidIsoDate(fromDate)) {
+      setSlots([]);
+      setLoadingSlots(false);
+      return;
+    }
     setLoadingSlots(true);
-    setError(null);
+    if (!preserveError) {
+      setError(null);
+    }
     try {
       const list = await apiPublicAvailability({
         fecha_desde: fromDate,
@@ -154,16 +163,26 @@ export function PublicBookingPage() {
   const handleStep1Continue = (e: FormEvent) => {
     e.preventDefault();
     const digits = dni.replace(/\D/g, "");
-    if (digits.length < 6) {
-      setError("Ingresá un DNI válido de al menos 6 dígitos.");
+    if (digits.length < 6 || digits.length > 20) {
+      setError("Ingresá un DNI válido de entre 6 y 20 dígitos.");
       return;
     }
-    if (nombre.trim().length < 2) {
-      setError("Ingresá tu nombre y apellido completo.");
+    const cleanName = nombre.trim();
+    if (cleanName.length < 2 || cleanName.length > 120) {
+      setError("Ingresá tu nombre y apellido completo (entre 2 y 120 caracteres).");
       return;
     }
-    if (telefono.trim().length < 8) {
-      setError("Ingresá un número de teléfono WhatsApp válido.");
+    const cleanTel = telefono.trim();
+    if (cleanTel.length < 8 || cleanTel.length > 32) {
+      setError("Ingresá un número de teléfono WhatsApp válido (entre 8 y 32 caracteres).");
+      return;
+    }
+    if (obraSocial.trim().length > 120) {
+      setError("La Obra Social / Prepaga no puede superar los 120 caracteres.");
+      return;
+    }
+    if (nroAfiliado.trim().length > 60) {
+      setError("El número de afiliado no puede superar los 60 caracteres.");
       return;
     }
     setError(null);
@@ -200,7 +219,7 @@ export function PublicBookingPage() {
           ? err.message
           : "Ese horario acaba de ser tomado por otro paciente. Elegí una de las alternativas disponibles."
       );
-      void loadSlots();
+      void loadSlots(true);
     } finally {
       setHoldingSlot(null);
     }
@@ -268,6 +287,27 @@ export function PublicBookingPage() {
     }
   };
 
+  const handleReleaseHoldAndBack = async () => {
+    if (heldTurno && ttlSeconds > 0) {
+      setReleasingHold(true);
+      try {
+        await apiPublicCancelAppointment(
+          heldTurno.id_turno,
+          dni.replace(/\D/g, ""),
+          "Cambio de horario antes de confirmar desde Portal Web"
+        );
+      } catch {
+        // Ignore if hold already expired or was released
+      } finally {
+        setReleasingHold(false);
+      }
+    }
+    setHeldTurno(null);
+    setAttachmentFile(null);
+    setError(null);
+    setStep(3);
+  };
+
   const resetAll = () => {
     setStep(1);
     setHeldTurno(null);
@@ -282,6 +322,7 @@ export function PublicBookingPage() {
   const filteredProfs = selectedSpecialtyId
     ? professionals.filter((p) => p.especialidades.some((e) => e.id_especialidad === selectedSpecialtyId))
     : professionals;
+  const hasNoProfessionalsForSpecialty = Boolean(selectedSpecialtyId) && filteredProfs.length === 0;
 
   return (
     <div className="flex min-h-screen flex-col bg-clinical-surface text-slate-900 dark:bg-slate-950 dark:text-slate-100">
@@ -453,6 +494,7 @@ export function PublicBookingPage() {
                     type="text"
                     inputMode="numeric"
                     required
+                    maxLength={20}
                     placeholder="Ej. 30111222"
                     value={dni}
                     onChange={(e) => setDni(e.target.value)}
@@ -467,6 +509,7 @@ export function PublicBookingPage() {
                     id="pub-tel"
                     type="tel"
                     required
+                    maxLength={32}
                     placeholder="+5491155550101"
                     value={telefono}
                     onChange={(e) => setTelefono(e.target.value)}
@@ -482,6 +525,7 @@ export function PublicBookingPage() {
                   id="pub-name"
                   type="text"
                   required
+                  maxLength={120}
                   placeholder="Ej. María López"
                   value={nombre}
                   onChange={(e) => setNombre(e.target.value)}
@@ -496,6 +540,7 @@ export function PublicBookingPage() {
                   <input
                     id="pub-os"
                     type="text"
+                    maxLength={120}
                     placeholder="OSDE / Swiss Medical / Particular"
                     value={obraSocial}
                     onChange={(e) => setObraSocial(e.target.value)}
@@ -509,6 +554,7 @@ export function PublicBookingPage() {
                   <input
                     id="pub-afil"
                     type="text"
+                    maxLength={60}
                     placeholder="Ej. 45-123456"
                     value={nroAfiliado}
                     onChange={(e) => setNroAfiliado(e.target.value)}
@@ -568,17 +614,36 @@ export function PublicBookingPage() {
                     <select
                       id="pub-prof"
                       value={selectedProfId}
+                      disabled={hasNoProfessionalsForSpecialty}
                       onChange={(e) => setSelectedProfId(e.target.value)}
-                      className="mt-1.5 w-full rounded-lg border border-clinical-border bg-white px-3 py-2.5 text-sm dark:border-slate-700 dark:bg-slate-950"
+                      className="mt-1.5 w-full rounded-lg border border-clinical-border bg-white px-3 py-2.5 text-sm disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500 dark:border-slate-700 dark:bg-slate-950 dark:disabled:bg-slate-900"
                     >
-                      <option value="">Cualquier profesional disponible</option>
-                      {filteredProfs.map((p) => (
-                        <option key={p.id_usuario} value={p.id_usuario}>
-                          {p.nombre_completo} · Mat. {p.numero_matricula}
-                        </option>
-                      ))}
+                      {hasNoProfessionalsForSpecialty ? (
+                        <option value="">Sin profesionales con agenda disponible</option>
+                      ) : (
+                        <>
+                          <option value="">Cualquier profesional disponible</option>
+                          {filteredProfs.map((p) => (
+                            <option key={p.id_usuario} value={p.id_usuario}>
+                              {p.nombre_completo} · Mat. {p.numero_matricula}
+                            </option>
+                          ))}
+                        </>
+                      )}
                     </select>
                   </div>
+                </div>
+              )}
+
+              {!loadingCatalog && hasNoProfessionalsForSpecialty && (
+                <div
+                  role="status"
+                  className="flex items-start gap-2.5 rounded-lg border border-amber-300 bg-clinical-amber-soft px-4 py-3 text-xs text-amber-950 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-100"
+                >
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>
+                    Esta especialidad no tiene profesionales con agenda disponible actualmente. Elegí otra especialidad o consultá con Recepción por WhatsApp.
+                  </span>
                 </div>
               )}
 
@@ -593,8 +658,9 @@ export function PublicBookingPage() {
                 </button>
                 <button
                   type="button"
+                  disabled={loadingCatalog || hasNoProfessionalsForSpecialty}
                   onClick={() => setStep(3)}
-                  className="inline-flex items-center gap-2 rounded-lg bg-clinical-teal px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800 dark:bg-teal-600"
+                  className="inline-flex items-center gap-2 rounded-lg bg-clinical-teal px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-teal-600"
                 >
                   Ver Horarios Disponibles
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -620,6 +686,11 @@ export function PublicBookingPage() {
                     min={todayIsoDate()}
                     value={fromDate}
                     onChange={(e) => setFromDate(e.target.value)}
+                    onBlur={() => {
+                      if (!isValidIsoDate(fromDate)) {
+                        setFromDate(todayIsoDate());
+                      }
+                    }}
                     className="rounded-lg border border-clinical-border bg-white px-3 py-1.5 text-xs tabular-nums dark:border-slate-700 dark:bg-slate-950"
                   />
                 </div>
@@ -711,11 +782,12 @@ export function PublicBookingPage() {
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-clinical-border pt-4 dark:border-slate-800">
                 <button
                   type="button"
-                  onClick={() => setStep(3)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-clinical-border px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200"
+                  disabled={confirming || releasingHold}
+                  onClick={() => void handleReleaseHoldAndBack()}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-clinical-border px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200"
                 >
                   <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                  Elegir otro horario
+                  {releasingHold ? "Liberando horario..." : "Elegir otro horario"}
                 </button>
 
                 <div className="flex flex-wrap gap-2.5">
@@ -746,17 +818,43 @@ export function PublicBookingPage() {
           {/* STEP 5: Confirmation Voucher + Live RN-06 Cancel Action */}
           {step === 5 && confirmedTurno && (
             <div className="space-y-5">
-              <div className="flex items-start gap-3 rounded-xl border border-teal-200 bg-teal-50 p-5 dark:border-teal-800 dark:bg-teal-950/40">
-                <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-clinical-teal dark:text-teal-300" aria-hidden="true" />
-                <div>
-                  <h2 className="text-base font-bold text-teal-950 dark:text-teal-100">
-                    ¡Turno confirmado correctamente!
-                  </h2>
-                  <p className="mt-1 text-sm text-teal-900 dark:text-teal-200">
-                    Tu reserva quedó registrada en tiempo real. Guardá este comprobante.
-                  </p>
+              {cancelResult?.cancelled_automatically ? (
+                <div className="flex items-start gap-3 rounded-xl border border-slate-300 bg-slate-100 p-5 dark:border-slate-700 dark:bg-slate-800/80">
+                  <AlertCircle className="mt-0.5 h-6 w-6 shrink-0 text-slate-600 dark:text-slate-300" aria-hidden="true" />
+                  <div>
+                    <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                      Turno cancelado y horario liberado
+                    </h2>
+                    <p className="mt-1 text-sm text-slate-700 dark:text-slate-300">
+                      Este comprobante ya no se encuentra vigente porque la reserva fue dada de baja.
+                    </p>
+                  </div>
                 </div>
-              </div>
+              ) : cancelResult && !cancelResult.cancelled_automatically ? (
+                <div className="flex items-start gap-3 rounded-xl border border-amber-300 bg-clinical-amber-soft p-5 dark:border-amber-700 dark:bg-amber-950/50">
+                  <AlertTriangle className="mt-0.5 h-6 w-6 shrink-0 text-amber-800 dark:text-amber-300" aria-hidden="true" />
+                  <div>
+                    <h2 className="text-base font-bold text-amber-950 dark:text-amber-100">
+                      Turno vigente · Cancelación derivada a Recepción
+                    </h2>
+                    <p className="mt-1 text-sm text-amber-900 dark:text-amber-200">
+                      Tu reserva sigue activa hasta que Recepción gestione tu solicitud de baja.
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-start gap-3 rounded-xl border border-teal-200 bg-teal-50 p-5 dark:border-teal-800 dark:bg-teal-950/40">
+                  <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-clinical-teal dark:text-teal-300" aria-hidden="true" />
+                  <div>
+                    <h2 className="text-base font-bold text-teal-950 dark:text-teal-100">
+                      ¡Turno confirmado correctamente!
+                    </h2>
+                    <p className="mt-1 text-sm text-teal-900 dark:text-teal-200">
+                      Tu reserva quedó registrada en tiempo real. Guardá este comprobante.
+                    </p>
+                  </div>
+                </div>
+              )}
 
               <dl className="grid gap-3 rounded-xl border border-clinical-border bg-slate-50/70 p-5 text-sm dark:border-slate-800 dark:bg-slate-950/40 sm:grid-cols-2">
                 <div>

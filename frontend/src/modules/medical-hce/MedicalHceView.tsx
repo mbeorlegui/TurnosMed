@@ -615,7 +615,8 @@ export function MedicalHceView() {
                         />
                         <input
                           type="text"
-                          placeholder="Fecha aproximada (ej. 2019)"
+                          maxLength={20}
+                          placeholder="Fecha aprox. (ej. 2019, 05/2019 o 15/05/2019)"
                           value={antecedentForm.fecha_aproximada}
                           onChange={(e) =>
                             setAntecedentForm((f) => ({ ...f, fecha_aproximada: e.target.value }))

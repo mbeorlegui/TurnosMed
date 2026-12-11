@@ -56,22 +56,39 @@ export class ApiError extends Error {
   }
 }
 
+function localizeValidationMessage(raw: string): string {
+  const cleaned = raw.replace(/^Value error,\s*/i, "").trim();
+  const maxChars = cleaned.match(/^String should have at most (\d+) characters?$/i);
+  if (maxChars) return `El texto no puede superar los ${maxChars[1]} caracteres.`;
+  const minChars = cleaned.match(/^String should have at least (\d+) characters?$/i);
+  if (minChars) return `El texto debe tener al menos ${minChars[1]} caracteres.`;
+  if (/^Field required$/i.test(cleaned)) return "Completá todos los campos obligatorios.";
+  if (/^Input should be a valid date/i.test(cleaned)) return "La fecha ingresada no es válida.";
+  if (/^Input should be a valid datetime/i.test(cleaned)) return "La fecha y hora ingresadas no son válidas.";
+  if (/^Input should be a valid integer/i.test(cleaned)) return "Ingresá un número entero válido.";
+  const geMatch = cleaned.match(/^Input should be greater than or equal to (.+)$/i);
+  if (geMatch) return `El valor debe ser mayor o igual a ${geMatch[1]}.`;
+  const leMatch = cleaned.match(/^Input should be less than or equal to (.+)$/i);
+  if (leMatch) return `El valor debe ser menor o igual a ${leMatch[1]}.`;
+  return cleaned;
+}
+
 function extractFriendlyError(status: number, payload: unknown): string {
   if (payload && typeof payload === "object") {
     const rec = payload as Record<string, unknown>;
     if (typeof rec.detail === "string" && rec.detail.trim()) {
       return rec.detail;
     }
+    if (Array.isArray(rec.detail) && rec.detail.length > 0) {
+      const first = rec.detail[0] as Record<string, unknown>;
+      if (typeof first?.msg === "string") {
+        return localizeValidationMessage(first.msg);
+      }
+    }
     if (rec.detail && typeof rec.detail === "object") {
       const nested = rec.detail as Record<string, unknown>;
       if (typeof nested.message === "string") return nested.message;
       if (typeof nested.detail === "string") return nested.detail;
-    }
-    if (Array.isArray(rec.detail) && rec.detail.length > 0) {
-      const first = rec.detail[0] as Record<string, unknown>;
-      if (typeof first?.msg === "string") {
-        return first.msg.replace(/^Value error,\s*/i, "");
-      }
     }
   }
   if (status === 401) return "Tu sesión venció o las credenciales no son válidas. Volvé a iniciar sesión.";

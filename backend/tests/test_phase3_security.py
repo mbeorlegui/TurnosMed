@@ -20,6 +20,8 @@ from app.domains.security_admin.crypto import (
     generate_totp_secret,
     get_current_totp_code,
     hash_password,
+    reset_totp_replay_cache,
+    verify_and_consume_totp_code,
     verify_totp_code,
 )
 from app.domains.security_admin.dependencies import (
@@ -44,6 +46,7 @@ def _pg_tests_enabled() -> bool:
 @pytest.fixture(autouse=True)
 def _reset_rate_limiter() -> None:
     rate_limiter.reset()
+    reset_totp_replay_cache()
 
 
 def _login_full(client: TestClient, email: str, password: str = DEFAULT_SEED_PASSWORD) -> str:
@@ -79,6 +82,11 @@ def test_totp_secret_aes256_gcm_roundtrip_and_verification() -> None:
     code = get_current_totp_code(plain)
     assert verify_totp_code(plain, code) is True
     assert verify_totp_code(plain, "000000") is False
+
+    # BUG-27: TOTP anti-replay rejects reusing the same 6-digit code within the window
+    uid = uuid4()
+    assert verify_and_consume_totp_code(uid, plain, code) is True
+    assert verify_and_consume_totp_code(uid, plain, code) is False
 
 
 def test_owasp_api3_production_secrets_validation() -> None:
@@ -153,6 +161,10 @@ def test_owasp_api4_rate_limiting_blocks_excessive_requests_and_exempts_health(
         assert blocked.status_code == 429
         assert "retry-after" in blocked.headers
 
+        # BUG-21: Spoofing X-Forwarded-For must NOT bypass IP rate limit when trust_proxy_headers=False
+        spoofed = client.get("/api/v1/security/status", headers={"X-Forwarded-For": "203.0.113.99"})
+        assert spoofed.status_code == 429
+
         # /api/health must remain exempt from rate limits for probes
         health = client.get("/api/health")
         assert health.status_code == 200
@@ -216,14 +228,17 @@ def test_daily_2fa_login_logout_and_same_day_relogin() -> None:
     assert lo.status_code == 200
     assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"}).status_code == 401
 
-    # 6. Same-day relogin skips 2FA (password only)
+    # 6. Same-day relogin skips 2FA (password only) and BUG-22 keeps pre-logout token revoked
     second = client.post(
         "/api/v1/auth/login",
         json={"email": "recepcion@turnosmed.local", "password": DEFAULT_SEED_PASSWORD},
     )
     assert second.status_code == 200
     assert second.json()["status"] == "AUTHENTICATED"
-    assert second.json()["access_token"]
+    new_token = second.json()["access_token"]
+    assert new_token
+    assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {new_token}"}).status_code == 200
+    assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"}).status_code == 401
 
 
 @pytest.mark.skipif(not _pg_tests_enabled(), reason="Runs against live PostgreSQL in CI or Docker")
@@ -360,13 +375,14 @@ def test_ca03_rbac_abac_matrix_admin_audit_and_rn07_user_creation() -> None:
     recep_hdr = {"Authorization": f"Bearer {_login_full(client, 'recepcion@turnosmed.local')}"}
     recep_hce_hdr = {"Authorization": f"Bearer {_login_full(client, 'recepcion.hce@turnosmed.local')}"}
 
-    # --- CA-03: ADMIN receives 403 on ALL operational & clinical paths ---
+    # --- CA-03: ADMIN receives 403 on ALL operational & clinical paths (including BUG-28 public availability) ---
     for path in (
         "/api/v1/patients",
         "/api/v1/agenda/_probe",
         "/api/v1/waiting-room",
         "/api/v1/handoff/_probe",
         "/api/v1/clinical/_probe-read",
+        "/api/v1/public/availability?fecha_desde=2026-12-15",
     ):
         assert client.get(path, headers=admin_hdr).status_code == 403
     assert client.post("/api/v1/clinical/_probe-write", headers=admin_hdr).status_code == 403
@@ -434,6 +450,24 @@ def test_ca03_rbac_abac_matrix_admin_audit_and_rn07_user_creation() -> None:
     )
     assert ok_doc.status_code == 201
     created_id = ok_doc.json()["id_usuario"]
+
+    # BUG-26: Newly created non-seed users must NOT receive demo_totp_code in login response
+    new_login = client.post(
+        "/api/v1/auth/login",
+        json={"email": created_email, "password": "Password123!"},
+    )
+    assert new_login.status_code == 200
+    assert new_login.json()["status"] == "2FA_REQUIRED"
+    assert new_login.json()["demo_totp_code"] is None
+    assert new_login.json()["demo_otpauth_uri"] is None
+
+    # BUG-26: ADMIN cannot deactivate themselves
+    self_deact = client.patch(
+        "/api/v1/admin/users/10000000-0000-0000-0000-000000000001",
+        headers=admin_hdr,
+        json={"activo": False},
+    )
+    assert self_deact.status_code == 400
 
     # Clean up test user
     with SessionLocal() as db:

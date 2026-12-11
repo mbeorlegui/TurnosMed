@@ -1,8 +1,11 @@
 from datetime import date, datetime
+import re
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+from app.domains.security_admin.crypto import ARGENTINA_TZ
 
 TipoAlergia = Literal["MEDICAMENTO", "ALIMENTO", "AMBIENTAL", "OTRO"]
 SeveridadAlergia = Literal["LEVE", "MODERADA", "GRAVE_ANAFILAXIA"]
@@ -51,6 +54,61 @@ class AntecedenteCreate(BaseModel):
     descripcion: str = Field(..., min_length=2, max_length=2000)
     fecha_aproximada: str | None = Field(default=None, max_length=50)
     observaciones: str | None = Field(default=None, max_length=1000)
+
+    @field_validator("fecha_aproximada")
+    @classmethod
+    def validate_fecha_aproximada(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        trimmed = value.strip()
+        if not trimmed:
+            return None
+
+        today_ar = datetime.now(ARGENTINA_TZ).date()
+
+        if re.fullmatch(r"\d{4}", trimmed):
+            year = int(trimmed)
+            if year < 1900 or year > today_ar.year:
+                raise ValueError(f"El año debe estar entre 1900 y {today_ar.year}.")
+            return trimmed
+
+        m_my = re.fullmatch(r"(\d{1,2})/(\d{4})", trimmed)
+        if m_my:
+            month, year = int(m_my.group(1)), int(m_my.group(2))
+            if month < 1 or month > 12 or year < 1900 or (year, month) > (today_ar.year, today_ar.month):
+                raise ValueError("La fecha aproximada (MM/YYYY) es inválida o futura.")
+            return f"{month:02d}/{year}"
+
+        m_ym = re.fullmatch(r"(\d{4})-(\d{1,2})", trimmed)
+        if m_ym:
+            year, month = int(m_ym.group(1)), int(m_ym.group(2))
+            if month < 1 or month > 12 or year < 1900 or (year, month) > (today_ar.year, today_ar.month):
+                raise ValueError("La fecha aproximada (YYYY-MM) es inválida o futura.")
+            return f"{year}-{month:02d}"
+
+        m_dmy = re.fullmatch(r"(\d{1,2})/(\d{1,2})/(\d{4})", trimmed)
+        if m_dmy:
+            day, month, year = int(m_dmy.group(1)), int(m_dmy.group(2)), int(m_dmy.group(3))
+            try:
+                parsed = date(year, month, day)
+            except ValueError as exc:
+                raise ValueError("La fecha aproximada ingresada no existe en el calendario.") from exc
+            if year < 1900 or parsed > today_ar:
+                raise ValueError("La fecha aproximada no puede ser anterior a 1900 ni futura.")
+            return parsed.strftime("%d/%m/%Y")
+
+        m_iso = re.fullmatch(r"(\d{4})-(\d{1,2})-(\d{1,2})", trimmed)
+        if m_iso:
+            year, month, day = int(m_iso.group(1)), int(m_iso.group(2)), int(m_iso.group(3))
+            try:
+                parsed = date(year, month, day)
+            except ValueError as exc:
+                raise ValueError("La fecha aproximada ingresada no existe en el calendario.") from exc
+            if year < 1900 or parsed > today_ar:
+                raise ValueError("La fecha aproximada no puede ser anterior a 1900 ni futura.")
+            return parsed.isoformat()
+
+        raise ValueError("Formato de fecha aproximada inválido. Usá YYYY, MM/YYYY o DD/MM/YYYY (sin fechas futuras).")
 
 
 class AntecedenteResponse(BaseModel):

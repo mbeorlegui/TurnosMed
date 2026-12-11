@@ -107,6 +107,7 @@ export function WhatsAppSimulatorPage() {
         setMessages(rawList.map(normalizeMessage));
       } else {
         setMessages([]);
+        setLastMeta(null);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo consultar la sesión activa.");
@@ -413,6 +414,10 @@ export function WhatsAppSimulatorPage() {
                 value={phone}
                 onChange={(e) => {
                   setArchivedBlocks([]);
+                  setMessages([]);
+                  setPatientDisplayName(null);
+                  setLastMeta(null);
+                  setError(null);
                   setPhone(e.target.value);
                 }}
                 className="mt-1 w-full rounded-md border border-clinical-border bg-white px-3 py-2 font-mono text-xs tabular-nums dark:border-slate-700 dark:bg-slate-950"

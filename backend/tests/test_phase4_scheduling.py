@@ -396,7 +396,8 @@ def test_rn01_sobreturno_waiting_room_lifecycle_and_h03_cancel_day() -> None:
 
     admin_hdr = {"Authorization": f"Bearer {_login_full(client, 'admin@turnosmed.local')}"}
     recep_hdr = {"Authorization": f"Bearer {_login_full(client, 'recepcion@turnosmed.local')}"}
-    medico_hdr = {"Authorization": f"Bearer {_login_full(client, 'dr.gomez@turnosmed.local')}"}
+    medico_hdr = {"Authorization": f"Bearer {_login_full(client, 'dra.paz@turnosmed.local')}"}
+    other_medico_hdr = {"Authorization": f"Bearer {_login_full(client, 'dr.gomez@turnosmed.local')}"}
 
     created_turnos: list[UUID] = []
     created_blocks: list[UUID] = []
@@ -466,12 +467,16 @@ def test_rn01_sobreturno_waiting_room_lifecycle_and_h03_cancel_day() -> None:
         assert any(item["id_turno"] == str(normal_id) for item in wr.json()["en_sala_de_espera"])
         assert client.get(f"/api/v1/waiting-room?fecha={tue.isoformat()}", headers=admin_hdr).status_code == 403
 
+        # BUG-24: Another physician cannot call or finish MEDICO_PAZ's appointment (403)
+        assert client.post(f"/api/v1/waiting-room/{normal_id}/call", headers=other_medico_hdr).status_code == 403
+
         called = client.post(f"/api/v1/waiting-room/{normal_id}/call", headers=medico_hdr)
         assert called.status_code == 200
         assert called.json()["estado"] == "EN_ATENCION"
 
-        # Reception cannot finish consultation (MEDICO exclusive)
+        # Reception and other doctors cannot finish MEDICO_PAZ's consultation
         assert client.post(f"/api/v1/waiting-room/{normal_id}/finish", headers=recep_hdr).status_code == 403
+        assert client.post(f"/api/v1/waiting-room/{normal_id}/finish", headers=other_medico_hdr).status_code == 403
         finished = client.post(f"/api/v1/waiting-room/{normal_id}/finish", headers=medico_hdr)
         assert finished.status_code == 200
         assert finished.json()["estado"] == "FINALIZADO"
