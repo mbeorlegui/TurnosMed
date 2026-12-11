@@ -65,3 +65,25 @@
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
+
+/* CSS Containment & Deferred Off-Screen Rendering (Modern Web Guidance) */
+.contain-panel {
+  contain: layout style paint;
+}
+
+.cv-auto-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 7rem;
+}
+
+.cv-auto-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 3.5rem;
+}
+
+@supports not (content-visibility: auto) {
+  .cv-auto-card,
+  .cv-auto-row {
+    contain: layout style paint;
+  }
+}

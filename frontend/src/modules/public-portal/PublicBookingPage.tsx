@@ -93,19 +93,22 @@ export function PublicBookingPage() {
 
   const [error, setError] = useState<string | null>(null);
 
-  // Load specialties & doctors once
+  // Load specialties & doctors lazily when entering Step 2 (avoids blocking/failing on Step 1)
+  const [catalogLoaded, setCatalogLoaded] = useState(false);
   useEffect(() => {
+    if (step !== 2 || catalogLoaded) return;
     setLoadingCatalog(true);
     Promise.all([apiPublicSpecialties(), apiPublicProfessionals()])
       .then(([sp, pr]) => {
         setSpecialties(sp);
         setProfessionals(pr);
+        setCatalogLoaded(true);
       })
       .catch((err) =>
         setError(err instanceof Error ? err.message : "No se pudo cargar el listado de especialidades.")
       )
       .finally(() => setLoadingCatalog(false));
-  }, []);
+  }, [step, catalogLoaded]);
 
   // Load slots when entering Step 3 or changing filters
   const loadSlots = useCallback(async () => {

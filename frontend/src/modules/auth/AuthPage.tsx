@@ -16,7 +16,10 @@ import {
 import { useAuth } from "../../context/AuthContext";
 import { useTheme } from "../../context/ThemeContext";
 import { apiChangePassword, apiLogin, apiVerify2FA } from "../../lib/api";
+import { homeRouteForUser } from "../../lib/routes";
 import type { UserPublic } from "../../types/api";
+
+export { homeRouteForUser };
 
 type AuthStep = "LOGIN" | "2FA" | "PASSWORD_EXPIRED";
 
@@ -27,12 +30,6 @@ const DEMO_ACCOUNTS = [
   { label: "Dra. Valeria Paz", email: "dra.paz@turnosmed.local", role: "Médico · MN-128904 (HCE)" },
   { label: "Administrador Técnico", email: "admin@turnosmed.local", role: "Configuración, Bot y Backups" },
 ];
-
-export function homeRouteForUser(user: UserPublic): string {
-  if (user.rol === "ADMIN") return "/admin/usuarios";
-  if (user.rol === "MEDICO") return "/medico/agenda";
-  return "/recepcion/agenda";
-}
 
 export function AuthPage() {
   const { establishSession, sessionNotice, clearSessionNotice } = useAuth();
