@@ -131,6 +131,7 @@ def _create_openai_client() -> tuple[OpenAI, str, str]:
             api_key="ollama",
             base_url=settings.ollama_base_url,
             timeout=settings.llm_timeout_seconds,
+            max_retries=0,
         )
         return client, "ollama", settings.ollama_model
 
@@ -223,7 +224,7 @@ def analyze_message_with_llm(
         completion = client.chat.completions.create(
             model=active_model,
             temperature=0.0,
-            max_tokens=250,
+            max_tokens=700 if active_provider == "ollama" else 250,
             messages=[
                 {"role": "system", "content": SYSTEM_PROMPT_RN04},
                 {"role": "user", "content": user_prompt},
