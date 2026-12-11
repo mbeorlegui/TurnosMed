@@ -26,17 +26,6 @@ from app.domains.security_admin.crypto import (
     verify_and_consume_totp_code,
     verify_password,
 )
-
-# BUG-26: Per grill-me.md §1 P6, DEMO_MODE TOTP helper codes are exposed ONLY for seeded demo accounts.
-SEED_DEMO_EMAILS: frozenset[str] = frozenset(
-    {
-        "admin@turnosmed.local",
-        "dr.gomez@turnosmed.local",
-        "dra.paz@turnosmed.local",
-        "recepcion@turnosmed.local",
-        "recepcion.hce@turnosmed.local",
-    }
-)
 from app.domains.security_admin.models import (
     AuditoriaAccesoHCE,
     ParametroYBackup,
@@ -52,6 +41,17 @@ from app.domains.security_admin.schemas import (
     UserCreateRequest,
     UserPublic,
     UserUpdateRequest,
+)
+
+# BUG-26: Per grill-me.md §1 P6, DEMO_MODE TOTP helper codes are exposed ONLY for seeded demo accounts.
+SEED_DEMO_EMAILS: frozenset[str] = frozenset(
+    {
+        "admin@turnosmed.local",
+        "dr.gomez@turnosmed.local",
+        "dra.paz@turnosmed.local",
+        "recepcion@turnosmed.local",
+        "recepcion.hce@turnosmed.local",
+    }
 )
 
 
