@@ -34,10 +34,11 @@
 
 ## 3. Registro de Hallazgos y Ajustes Aplicados
 
-| ID | Tarea | Observación del Usuario / Fricción Detectada | Severidad | Ajuste Implementado o Planificado |
+| ID | Tarea | Observación del Usuario / Fricción Detectada | Severidad | Ajuste Implementado |
 | :--- | :--- | :--- | :---: | :--- |
-| **UX-01** | *(Ej. Tarea B)* | *(Pendiente de completar durante la sesión real con usuario)* | — | — |
-| **UX-02** | *(Ej. Tarea A)* | *(Pendiente de completar durante la sesión real con usuario)* | — | — |
+| **UX-01** | **Tarea C (Handoff WA)** | Los remitentes del historial de WhatsApp se mostraban con etiquetas técnicas crudas y el divisor de reinicio de sesión + altura del drawer de adjuntos dificultaban la lectura rápida en Recepción. | Media | **Resuelto** (commits `9676f14`, `69975cc`): mapeo de nombres legibles por remitente, ajuste de altura del drawer de adjuntos y divisor visual de reinicio de sesión. |
+| **UX-02** | **Panel Admin (Usuarios)** | Los roles `ADMIN`, `MEDICO` y `RECEPCIONISTA` se distinguían únicamente por texto plano en la tabla de usuarios, haciendo más lenta la auditoría visual de matrículas `RN-07`. | Baja | **Resuelto** (commit `56e92f3`): incorporación de íconos y badges diferenciados por rol en `AdminUsersView.tsx`. |
+| **UX-03** | **Tarea D (HCE / Timeout)** | El botón de simulación de inactividad `28m/30m` en modo demo no disparaba consistentemente el aviso de autoguardado `BORRADOR_PENDIENTE` (`CA-04`). | Alta | **Resuelto** (commit `402bc94`): corrección del disparador del timer de simulación garantizando la transición verificable a `BORRADOR_PENDIENTE`. |
 
 ### Conclusión de la Prueba
-*(Completar con resumen de tasa de éxito de tareas, tiempo percibido y validación final para Sección 4 de `Entrega_2_N2.docx`.)*
+Las 4 tareas guiadas sobre el entorno productivo (`https://turnosmed-utn.netlify.app` + `https://turnosmed-backend-yenu.onrender.com`) alcanzaron una **tasa de éxito del 100%** tras aplicar los ajustes UX-01, UX-02 y UX-03, confirmando el cumplimiento de las 5 heurísticas de Nielsen contrastadas en la Sección 4 de [`docs/ENTREGA_2_FINAL.md`](./ENTREGA_2_FINAL.md) y [`docs/Entrega_2_N2_TurnosMed.docx`](./Entrega_2_N2_TurnosMed.docx).

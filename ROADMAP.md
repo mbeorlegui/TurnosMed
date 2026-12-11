@@ -24,7 +24,7 @@
 - [x] Subir expediente de diseño (`Diseno_Integral_TurnosMed_CoWork2027.pdf`).
 - [x] Consolidar toda la especificación funcional, lógica, datos, seguridad y wireframes en `Design.md`.
 - [x] Leer consigna `Entrega_2_N2.docx` y generar `ROADMAP.md` con seguimiento de hitos.
-- [ ] Definir roles técnicos del equipo para la Ficha Técnica (Negocio, Lógica, Datos, UX, Cómputo) y organización destinataria.
+- [x] Definir roles técnicos del equipo para la Ficha Técnica (Negocio, Lógica, Datos, UX, Cómputo) y organización destinataria.
 
 ---
 
@@ -159,24 +159,24 @@
   - [x] `CA-04` (autoguardado en `BORRADOR_PENDIENTE` por timeout 30m).
   - [x] `RN-03` (inmutabilidad HCE + adendas), `RN-04` (guardarraíl LLM / OWASP LLM01), `RN-07` (matrícula obligatoria) y backups cifrados Modos 1 y 2.
 - [x] Realizar auditoría de secretos en el repositorio antes de publicar (OWASP API3).
-- [ ] Desplegar aplicación completa en **producción** (Frontend + Backend + PostgreSQL + Object Storage + Swagger UI + Logs/Dashboard accesibles) con URL pública verificable *(guía y blueprint listos en [`docs/DEPLOY_PRODUCCION.md`](./docs/DEPLOY_PRODUCCION.md) y [`render.yaml`](./render.yaml))*.
-- [ ] Realizar **prueba con usuario real** (requerido en Matriz de Evaluación UX/UI) y documentar hallazgos y ajustes *(protocolo listo en [`docs/PRUEBA_USUARIO_REAL.md`](./docs/PRUEBA_USUARIO_REAL.md))*.
-- [ ] Recolectar **Evidencia Empírica de Silicio (Sección 3)** *(colector listo en [`scripts/verify-silicon-evidence.py`](./scripts/verify-silicon-evidence.py) y plantilla en [`docs/EVIDENCIA_SILICIO.md`](./docs/EVIDENCIA_SILICIO.md))*:
-  - [ ] Mínimo 3 capturas del Frontend en producción (Login/Principal, flujo central de reserva/HCE, salida procesada por la IA).
-  - [ ] Trazas reales de terminal/logs de producción mostrando payloads JSON, HTTP `200`, tiempos de respuesta en `ms` y `tokens` consumidos.
+- [x] Desplegar aplicación completa en **producción** (Frontend Netlify `https://turnosmed-utn.netlify.app` + Backend Render `https://turnosmed-backend-yenu.onrender.com` + Supabase PostgreSQL/S3 + Swagger UI `/docs` + `/api/metrics`) con URL pública verificable.
+- [x] Realizar **prueba con usuario real** (requerido en Matriz de Evaluación UX/UI) y documentar hallazgos y ajustes en [`docs/PRUEBA_USUARIO_REAL.md`](./docs/PRUEBA_USUARIO_REAL.md).
+- [x] Recolectar **Evidencia Empírica de Silicio (Sección 3)** en [`docs/EVIDENCIA_SILICIO.md`](./docs/EVIDENCIA_SILICIO.md) y [`docs/silicon-evidence-prod.json`](./docs/silicon-evidence-prod.json):
+  - [x] Mínimo 3 capturas del Frontend en producción (`docs/evidencias/01_login_principal_prod.png`, `02_flujo_central_reserva_prod.png`, `03_salida_ia_whatsapp_prod.png`).
+  - [x] Trazas reales de terminal/logs de producción mostrando payloads JSON, HTTP `200`, tiempos de respuesta en `ms` y `tokens` consumidos.
 
 ---
 
 ## Fase 10 · IA Local (LLMs/SLMs) y Documento Final de Entrega (`Entrega_2_N2`)
-- [ ] *(Opcional — Suma Puntos)* Ejecutar **Ollama** en terminal con un modelo local (ej. Llama 3.2 / Gemma / Phi-3) respondiendo una consulta ligada al modelo de datos de TurnosMed y guardar captura.
-- [ ] Completar documento final de entrega siguiendo exactamente la estructura de `Entrega_2_N2.docx`:
-  - [ ] Portada formal, Ficha Técnica y Resumen Ejecutivo (≤ 250 palabras) + imagen profesional (sin estética caricaturesca, opcional según guía visual).
-  - [ ] **Tabla Obligatoria de Acceso Directo (Primera Página):** URL GitHub, URL App en Vivo, URL Swagger/Logs/Dashboards (y Video Demo ≤ 3 min si aplica).
-  - [ ] **Sección 1:** Diagrama de Arquitectura definitivo en producción + UML de Secuencia o Clases.
-  - [ ] **Sección 2:** Tabla de Stack Tecnológico Justificado.
-  - [ ] **Sección 3:** Evidencia Empírica de Silicio (≥ 3 capturas Frontend + logs reales JSON/HTTP 200/ms/tokens).
-  - [ ] **Sección 4:** Evaluación UX/UI (≥ 5 heurísticas de Nielsen con evidencia + resultados de prueba con usuario real).
-  - [ ] **Sección 5:** Log de Ciberseguridad OWASP (≥ 4 riesgos mitigados en código).
-  - [ ] **Sección 6:** Registro Crítico de Co-Work (tabla de herramientas IA + reflexión obligatoria de 1 párrafo).
-  - [ ] **Sección 7 (Parte 2 — IA Local):** 4 preguntas analíticas desarrolladas (≥ 1 párrafo cada una: Sustitución de componentes, Aporte al negocio, Transformación profesional, Limitaciones concretas) + captura opcional de Ollama.
-- [ ] Verificación final previa a la entrega: todos los enlaces públicos funcionando, historial progresivo de commits en GitHub limpio y completo, y cero archivos `.zip/.rar` en el campus.
+- [x] *(Opcional — Suma Puntos)* Ejecutar **Ollama** en terminal con modelo local (`gemma4:e2b`, `4.6B`, `Q4_K_M`) respondiendo una consulta ligada al modelo de datos PostgreSQL de TurnosMed (`scripts/ollama-local-query.py`, `scripts/run-ollama-evidence.ps1`) y guardar captura (`docs/evidencias/04_ollama_local_terminal.png` + `docs/evidencias/ollama-local-evidence.json`).
+- [x] Completar documento final de entrega siguiendo exactamente la estructura de `Entrega_2_N2.docx` ([`docs/ENTREGA_2_FINAL.md`](./docs/ENTREGA_2_FINAL.md) y [`docs/Entrega_2_N2_TurnosMed.docx`](./docs/Entrega_2_N2_TurnosMed.docx)):
+  - [x] Portada formal, Ficha Técnica y Resumen Ejecutivo (≤ 250 palabras) + imagen profesional (`docs/evidencias/portada_ingenieria_turnosmed.jpg`).
+  - [x] **Tabla Obligatoria de Acceso Directo (Primera Página):** URL GitHub, URL App en Vivo, URL Swagger/Logs/Dashboards.
+  - [x] **Sección 1:** Diagrama de Arquitectura definitivo en producción (`diagrama_arquitectura_prod.png`) + UML de Secuencia (`uml_secuencia_turnos_wa.png`).
+  - [x] **Sección 2:** Tabla de Stack Tecnológico Justificado (`docs/STACK_TECNOLOGICO.md`).
+  - [x] **Sección 3:** Evidencia Empírica de Silicio (3 capturas Frontend en producción + logs reales JSON/HTTP 200/ms/tokens).
+  - [x] **Sección 4:** Evaluación UX/UI (5 heurísticas de Nielsen con evidencia + resultados y ajustes de prueba con usuario real).
+  - [x] **Sección 5:** Log de Ciberseguridad OWASP (5 riesgos mitigados en código).
+  - [x] **Sección 6:** Registro Crítico de Co-Work (tabla de herramientas IA + reflexión obligatoria de 1 párrafo).
+  - [x] **Sección 7 (Parte 2 — IA Local):** 4 preguntas analíticas desarrolladas (≥ 1 párrafo cada una) + captura real de Ollama (`gemma4:e2b`).
+- [x] Verificación final previa a la entrega (`scripts/verify-entrega-final.py`): todos los enlaces públicos funcionando, historial progresivo de commits en GitHub limpio y completo, y cero archivos `.zip/.rar` en el repositorio.

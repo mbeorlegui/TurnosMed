@@ -1,0 +1,409 @@
+{
+    "collected_at":  "2026-12-10T00:27:54.1645962Z",
+    "backend_url":  "https://turnosmed-backend-yenu.onrender.com",
+    "frontend_url":  "https://turnosmed-utn.netlify.app",
+    "checks":  [
+                   {
+                       "name":  "GET /api/health",
+                       "http_status":  200,
+                       "request_id":  "4d0d8667-6c8d-4d9d-814e-3002ef4f71a3",
+                       "server_response_time_ms":  "1097.86",
+                       "client_latency_ms":  2614.82,
+                       "detail":  {
+                                      "service":  "TurnosMed",
+                                      "version":  "0.1.0",
+                                      "environment":  "production",
+                                      "status":  "ok",
+                                      "demo_mode":  true,
+                                      "llm_provider":  "groq",
+                                      "llm_model":  "llama-3.3-70b-versatile",
+                                      "timestamp":  "2026-12-10T00:27:29.098280+00:00",
+                                      "domains":  [
+                                                      "security_admin",
+                                                      "scheduling_whatsapp",
+                                                      "clinical_hce"
+                                                  ],
+                                      "dependencies":  {
+                                                           "postgresql":  {
+                                                                              "status":  "ok",
+                                                                              "latency_ms":  548.23
+                                                                          },
+                                                           "object_storage":  {
+                                                                                  "status":  "ok",
+                                                                                  "latency_ms":  547.45,
+                                                                                  "buckets":  {
+                                                                                                  "attachments":  "ok",
+                                                                                                  "backups":  "ok"
+                                                                                              }
+                                                                              }
+                                                       }
+                                  }
+                   },
+                   {
+                       "name":  "GET /docs (Swagger UI)",
+                       "http_status":  200,
+                       "request_id":  "99ed430b-4841-4a9b-99db-02222e870175",
+                       "server_response_time_ms":  "0.16",
+                       "client_latency_ms":  816.48,
+                       "detail":  {
+                                      "has_title":  true
+                                  }
+                   },
+                   {
+                       "name":  "GET / (Frontend SPA Netlify)",
+                       "http_status":  200,
+                       "request_id":  null,
+                       "server_response_time_ms":  null,
+                       "client_latency_ms":  1155.5,
+                       "detail":  {
+                                      "has_root":  true
+                                  }
+                   },
+                   {
+                       "name":  "POST /api/v1/auth/login (ADMIN)",
+                       "http_status":  200,
+                       "request_id":  "943d5a07-bd51-4d57-ac43-40a995298ce3",
+                       "server_response_time_ms":  "3214.37",
+                       "client_latency_ms":  3751.11,
+                       "detail":  {
+                                      "status":  "AUTHENTICATED"
+                                  }
+                   },
+                   {
+                       "name":  "GET /api/v1/patients as ADMIN (CA-03 expects 403)",
+                       "http_status":  403,
+                       "request_id":  "1cbdfab1-106c-4f84-9a74-7164f3cbd3ee",
+                       "server_response_time_ms":  "576.90",
+                       "client_latency_ms":  825.81,
+                       "detail":  {
+                                      "detail":  "CA-03: Acceso denegado (403 Forbidden). El rol Administrador es estrictamente técnico y no tiene acceso a pacientes, agenda, sala de espera, handoff WA ni HCE."
+                                  }
+                   },
+                   {
+                       "name":  "POST /api/v1/whatsapp/simulator/message (Pre-ID)",
+                       "http_status":  200,
+                       "request_id":  "8c572fb3-68ae-4f17-9125-90310ca3737a",
+                       "server_response_time_ms":  "1717.85",
+                       "client_latency_ms":  4488.48,
+                       "detail":  {
+                                      "modo_actual":  "BOT_REGLAS",
+                                      "motor_configurado":  "REGLAS"
+                                  }
+                   },
+                   {
+                       "name":  "POST /api/v1/whatsapp/simulator/message (Consulta Turnos IA/Reglas)",
+                       "http_status":  200,
+                       "request_id":  "18d77c0d-8269-43aa-8fa5-f9712f039a95",
+                       "server_response_time_ms":  "1684.81",
+                       "client_latency_ms":  2260.23,
+                       "detail":  {
+                                      "guardrail_triggered":  false,
+                                      "modo_actual":  "BOT_REGLAS",
+                                      "llm_usage":  null,
+                                      "fallback_triggered":  false,
+                                      "motor_configurado":  "REGLAS"
+                                  }
+                   },
+                   {
+                       "name":  "POST /api/v1/whatsapp/simulator/message (RN-04 Clinical Guardrail)",
+                       "http_status":  200,
+                       "request_id":  "85952b48-085a-4bf7-bc98-aa31996cf8e0",
+                       "server_response_time_ms":  "1515.77",
+                       "client_latency_ms":  1855.62,
+                       "detail":  {
+                                      "guardrail_triggered":  true,
+                                      "handoff_triggered":  true,
+                                      "llm_usage":  null,
+                                      "respuesta":  "Por seguridad mÃ©dica (RN-04), no podemos responder sobre sÃ­ntomas, diagnÃ³sticos ni medicaciÃ³n ni acceder a tu historia clÃ­nica. Derivamos tu consulta a RecepciÃ³n de inmediato."
+                                  }
+                   },
+                   {
+                       "name":  "GET /api/metrics",
+                       "http_status":  200,
+                       "request_id":  "bb90d24a-08b8-4af9-b0b3-1b604b497124",
+                       "server_response_time_ms":  "0.72",
+                       "client_latency_ms":  1281.5,
+                       "detail":  {
+                                      "service":  "TurnosMed",
+                                      "version":  "0.1.0",
+                                      "environment":  "production",
+                                      "started_at":  "2026-12-10T00:05:30.505125+00:00",
+                                      "uptime_seconds":  1336.44,
+                                      "http":  {
+                                                   "total_requests":  339,
+                                                   "status_classes":  {
+                                                                          "4xx":  3,
+                                                                          "2xx":  336
+                                                                      },
+                                                   "status_codes":  {
+                                                                        "405":  1,
+                                                                        "200":  336,
+                                                                        "403":  2
+                                                                    },
+                                                   "latency":  {
+                                                                   "avg_ms":  1159.74,
+                                                                   "min_ms":  0.28,
+                                                                   "max_ms":  4535.38,
+                                                                   "p95_ms":  1685.0
+                                                               }
+                                               },
+                                      "llm":  {
+                                                  "total_calls":  0,
+                                                  "error_calls":  0,
+                                                  "guardrail_blocks":  0,
+                                                  "fallback_triggers":  0,
+                                                  "prompt_tokens":  0,
+                                                  "completion_tokens":  0,
+                                                  "total_tokens":  0,
+                                                  "by_provider":  {
+
+                                                                  },
+                                                  "latency":  {
+                                                                  "avg_ms":  0.0,
+                                                                  "min_ms":  0.0,
+                                                                  "max_ms":  0.0,
+                                                                  "p95_ms":  0.0
+                                                              }
+                                              },
+                                      "privacy_notice":  "TelemetrÃ­a estrictamente tÃ©cnica sin datos personales ni clÃ­nicos (Ley 25.326)."
+                                  }
+                   },
+                   {
+                       "name":  "GET /api/v1/admin/telemetry",
+                       "http_status":  200,
+                       "request_id":  "749bebd4-395c-482d-a9a5-bbc6b1e20499",
+                       "server_response_time_ms":  "1388.39",
+                       "client_latency_ms":  5838.67,
+                       "detail":  {
+                                      "recent_events_count":  15
+                                  }
+                   }
+               ],
+    "telemetry_snapshot":  {
+                               "metrics":  {
+                                               "started_at":  "2026-12-10T00:05:30.505125+00:00",
+                                               "uptime_seconds":  1339.07,
+                                               "http":  {
+                                                            "total_requests":  340,
+                                                            "status_classes":  {
+                                                                                   "4xx":  3,
+                                                                                   "2xx":  337
+                                                                               },
+                                                            "status_codes":  {
+                                                                                 "405":  1,
+                                                                                 "200":  337,
+                                                                                 "403":  2
+                                                                             },
+                                                            "latency":  {
+                                                                            "avg_ms":  1156.33,
+                                                                            "min_ms":  0.28,
+                                                                            "max_ms":  4535.38,
+                                                                            "p95_ms":  1655.15
+                                                                        }
+                                                        },
+                                               "llm":  {
+                                                           "total_calls":  0,
+                                                           "error_calls":  0,
+                                                           "guardrail_blocks":  0,
+                                                           "fallback_triggers":  0,
+                                                           "prompt_tokens":  0,
+                                                           "completion_tokens":  0,
+                                                           "total_tokens":  0,
+                                                           "by_provider":  {
+
+                                                                           },
+                                                           "latency":  {
+                                                                           "avg_ms":  0.0,
+                                                                           "min_ms":  0.0,
+                                                                           "max_ms":  0.0,
+                                                                           "p95_ms":  0.0
+                                                                       }
+                                                       }
+                                           },
+                               "recent_events":  [
+                                                     {
+                                                         "timestamp":  "2026-12-10T00:27:46.943761+00:00",
+                                                         "event":  "http.request",
+                                                         "request_id":  "bb90d24a-08b8-4af9-b0b3-1b604b497124",
+                                                         "http":  {
+                                                                      "method":  "GET",
+                                                                      "path":  "/api/metrics",
+                                                                      "status_code":  200,
+                                                                      "latency_ms":  0.82
+                                                                  }
+                                                     },
+                                                     {
+                                                         "timestamp":  "2026-12-10T00:27:46.662144+00:00",
+                                                         "event":  "http.request",
+                                                         "request_id":  "85952b48-085a-4bf7-bc98-aa31996cf8e0",
+                                                         "http":  {
+                                                                      "method":  "POST",
+                                                                      "path":  "/api/v1/whatsapp/simulator/message",
+                                                                      "status_code":  200,
+                                                                      "latency_ms":  1515.95
+                                                                  },
+                                                         "payload":  {
+                                                                         "telefono_whatsapp":  "[REDACTED]",
+                                                                         "mensaje":  "Tengo fiebre y dolor en el pecho, que remedio tomo?"
+                                                                     }
+                                                     },
+                                                     {
+                                                         "timestamp":  "2026-12-10T00:27:45.323065+00:00",
+                                                         "event":  "http.request",
+                                                         "request_id":  "3078611c-0cec-400e-8650-917887543978",
+                                                         "http":  {
+                                                                      "method":  "GET",
+                                                                      "path":  "/api/health",
+                                                                      "status_code":  200,
+                                                                      "latency_ms":  1081.42
+                                                                  }
+                                                     },
+                                                     {
+                                                         "timestamp":  "2026-12-10T00:27:44.780342+00:00",
+                                                         "event":  "http.request",
+                                                         "request_id":  "18d77c0d-8269-43aa-8fa5-f9712f039a95",
+                                                         "http":  {
+                                                                      "method":  "POST",
+                                                                      "path":  "/api/v1/whatsapp/simulator/message",
+                                                                      "status_code":  200,
+                                                                      "latency_ms":  1685.0
+                                                                  },
+                                                         "payload":  {
+                                                                         "telefono_whatsapp":  "[REDACTED]",
+                                                                         "mensaje":  "Hola, quiero consultar que turnos hay disponibles en cardiologia"
+                                                                     }
+                                                     },
+                                                     {
+                                                         "timestamp":  "2026-12-10T00:27:41.517463+00:00",
+                                                         "event":  "http.request",
+                                                         "request_id":  "9e4b153d-fb76-4c5e-b3a4-1af032a6d6f9",
+                                                         "http":  {
+                                                                      "method":  "GET",
+                                                                      "path":  "/api/health",
+                                                                      "status_code":  200,
+                                                                      "latency_ms":  1814.08
+                                                                  }
+                                                     },
+                                                     {
+                                                         "timestamp":  "2026-12-10T00:27:40.824522+00:00",
+                                                         "event":  "http.request",
+                                                         "request_id":  "82b523d4-440f-48db-bf7c-0e5ce7c4d719",
+                                                         "http":  {
+                                                                      "method":  "GET",
+                                                                      "path":  "/api/v1/public/specialties",
+                                                                      "status_code":  200,
+                                                                      "latency_ms":  1279.82
+                                                                  }
+                                                     },
+                                                     {
+                                                         "timestamp":  "2026-12-10T00:27:40.686377+00:00",
+                                                         "event":  "http.request",
+                                                         "request_id":  "b3327d82-215a-4108-a82e-0417a4615dd1",
+                                                         "http":  {
+                                                                      "method":  "GET",
+                                                                      "path":  "/api/health",
+                                                                      "status_code":  200,
+                                                                      "latency_ms":  1441.75
+                                                                  }
+                                                     },
+                                                     {
+                                                         "timestamp":  "2026-12-10T00:27:40.143060+00:00",
+                                                         "event":  "http.request",
+                                                         "request_id":  "8c572fb3-68ae-4f17-9125-90310ca3737a",
+                                                         "http":  {
+                                                                      "method":  "POST",
+                                                                      "path":  "/api/v1/whatsapp/simulator/message",
+                                                                      "status_code":  200,
+                                                                      "latency_ms":  1717.98
+                                                                  },
+                                                         "payload":  {
+                                                                         "telefono_whatsapp":  "[REDACTED]",
+                                                                         "reset_session":  true,
+                                                                         "mensaje":  "22104551"
+                                                                     }
+                                                     },
+                                                     {
+                                                         "timestamp":  "2026-12-10T00:27:40.141440+00:00",
+                                                         "event":  "http.request",
+                                                         "request_id":  "7731a8c6-1178-490f-973b-c310c43989d4",
+                                                         "http":  {
+                                                                      "method":  "GET",
+                                                                      "path":  "/api/v1/public/professionals",
+                                                                      "status_code":  200,
+                                                                      "latency_ms":  597.17
+                                                                  }
+                                                     },
+                                                     {
+                                                         "timestamp":  "2026-12-10T00:27:37.943439+00:00",
+                                                         "event":  "http.request",
+                                                         "request_id":  "1cbdfab1-106c-4f84-9a74-7164f3cbd3ee",
+                                                         "http":  {
+                                                                      "method":  "GET",
+                                                                      "path":  "/api/v1/patients",
+                                                                      "status_code":  403,
+                                                                      "latency_ms":  577.18
+                                                                  }
+                                                     },
+                                                     {
+                                                         "timestamp":  "2026-12-10T00:27:37.030600+00:00",
+                                                         "event":  "http.request",
+                                                         "request_id":  "943d5a07-bd51-4d57-ac43-40a995298ce3",
+                                                         "http":  {
+                                                                      "method":  "POST",
+                                                                      "path":  "/api/v1/auth/login",
+                                                                      "status_code":  200,
+                                                                      "latency_ms":  3214.52
+                                                                  },
+                                                         "payload":  {
+                                                                         "password":  "[REDACTED]",
+                                                                         "email":  "[REDACTED]"
+                                                                     }
+                                                     },
+                                                     {
+                                                         "timestamp":  "2026-12-10T00:27:36.119411+00:00",
+                                                         "event":  "http.request",
+                                                         "request_id":  "b30ef0b2-202f-4e8e-b521-6ab99b06b8f6",
+                                                         "http":  {
+                                                                      "method":  "GET",
+                                                                      "path":  "/api/health",
+                                                                      "status_code":  200,
+                                                                      "latency_ms":  1878.15
+                                                                  }
+                                                     },
+                                                     {
+                                                         "timestamp":  "2026-12-10T00:27:31.846881+00:00",
+                                                         "event":  "http.request",
+                                                         "request_id":  "8d3383e8-ddab-4c5e-af49-9019878e3743",
+                                                         "http":  {
+                                                                      "method":  "GET",
+                                                                      "path":  "/api/v1/public/professionals",
+                                                                      "status_code":  200,
+                                                                      "latency_ms":  583.49
+                                                                  }
+                                                     },
+                                                     {
+                                                         "timestamp":  "2026-12-10T00:27:31.829444+00:00",
+                                                         "event":  "http.request",
+                                                         "request_id":  "125b5cc1-2d65-4cdd-bb2b-ce039cb0d575",
+                                                         "http":  {
+                                                                      "method":  "GET",
+                                                                      "path":  "/api/v1/public/specialties",
+                                                                      "status_code":  200,
+                                                                      "latency_ms":  584.58
+                                                                  }
+                                                     },
+                                                     {
+                                                         "timestamp":  "2026-12-10T00:27:31.505752+00:00",
+                                                         "event":  "http.request",
+                                                         "request_id":  "99ed430b-4841-4a9b-99db-02222e870175",
+                                                         "http":  {
+                                                                      "method":  "GET",
+                                                                      "path":  "/docs",
+                                                                      "status_code":  200,
+                                                                      "latency_ms":  0.28
+                                                                  }
+                                                     }
+                                                 ],
+                               "privacy_notice":  "TelemetrÃ­a tÃ©cnica sanitizada sin PII ni datos clÃ­nicos (Ley 25.326 / CA-03)."
+                           }
+}
