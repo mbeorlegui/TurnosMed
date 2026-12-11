@@ -1,8 +1,9 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, File, Form, Query, Request, Response, UploadFile, status
+from fastapi import APIRouter, File, Form, HTTPException, Query, Request, Response, UploadFile, status
 
+from app.core.config import get_settings
 from app.core.telemetry import telemetry_store
 from app.domains.security_admin.backups import (
     apply_mode2_differential,
@@ -72,10 +73,33 @@ TAG_SECURITY = "Dominio 1 · Seguridad y Admin (security_admin)"
 router = APIRouter(tags=[TAG_SECURITY])
 
 
+MAX_BACKUP_UPLOAD_BYTES = 100 * 1024 * 1024  # 100 MB hard cap (OWASP API4)
+
+
+async def _read_upload_bounded(upload: UploadFile, *, max_bytes: int = MAX_BACKUP_UPLOAD_BYTES) -> bytes:
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = await upload.read(65536)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            raise HTTPException(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail=f"El paquete .tmbak supera el tamaño máximo permitido ({max_bytes // (1024 * 1024)} MB).",
+            )
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
 def _client_ip(request: Request) -> str:
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
+    if get_settings().trust_proxy_headers:
+        forwarded = request.headers.get("x-forwarded-for")
+        if forwarded:
+            parts = [p.strip() for p in forwarded.split(",") if p.strip()]
+            if parts:
+                return parts[-1]
     return request.client.host if request.client else "unknown"
 
 
@@ -355,7 +379,7 @@ async def admin_restore_mode1(
     backup_id: Annotated[UUID | None, Form()] = None,
     file: Annotated[UploadFile | None, File()] = None,
 ) -> Mode1RestoreResponse:
-    uploaded = await file.read() if file is not None else None
+    uploaded = await _read_upload_bounded(file) if file is not None else None
     return restore_mode1_from_scratch(
         db,
         backup_password=backup_password,
@@ -379,7 +403,7 @@ async def admin_restore_mode2_preview(
     backup_id: Annotated[UUID | None, Form()] = None,
     file: Annotated[UploadFile | None, File()] = None,
 ) -> Mode2PreviewResponse:
-    uploaded = await file.read() if file is not None else None
+    uploaded = await _read_upload_bounded(file) if file is not None else None
     return preview_mode2_differential(
         db,
         backup_password=backup_password,
@@ -402,7 +426,7 @@ async def admin_restore_mode2_apply(
     backup_id: Annotated[UUID | None, Form()] = None,
     file: Annotated[UploadFile | None, File()] = None,
 ) -> Mode2ApplyResponse:
-    uploaded = await file.read() if file is not None else None
+    uploaded = await _read_upload_bounded(file) if file is not None else None
     return apply_mode2_differential(
         db,
         backup_password=backup_password,

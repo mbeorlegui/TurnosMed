@@ -24,8 +24,9 @@ EXEMPT_PATHS: frozenset[str] = frozenset({"/api/health"})
 class SlidingWindowRateLimiter:
     """Thread-safe in-memory sliding-window rate limiter (60s window)."""
 
-    def __init__(self, window_seconds: int = 60) -> None:
+    def __init__(self, window_seconds: int = 60, max_keys: int = 10_000) -> None:
         self._window = window_seconds
+        self._max_keys = max_keys
         self._lock = Lock()
         self._buckets: dict[str, deque[float]] = {}
 
@@ -33,11 +34,22 @@ class SlidingWindowRateLimiter:
         with self._lock:
             self._buckets.clear()
 
+    def _prune_stale_locked(self, cutoff: float) -> None:
+        stale_keys = [k for k, q in self._buckets.items() if not q or q[-1] <= cutoff]
+        for k in stale_keys:
+            del self._buckets[k]
+        # Hard cap to prevent unbounded memory growth under spoofed-key floods
+        while len(self._buckets) >= self._max_keys:
+            oldest_key = next(iter(self._buckets))
+            del self._buckets[oldest_key]
+
     def check(self, key: str, limit: int) -> tuple[bool, int, int]:
         """Return (allowed, remaining, retry_after_seconds)."""
         now = time.monotonic()
         cutoff = now - self._window
         with self._lock:
+            if len(self._buckets) > 1000:
+                self._prune_stale_locked(cutoff)
             bucket = self._buckets.setdefault(key, deque())
             while bucket and bucket[0] <= cutoff:
                 bucket.popleft()
@@ -69,9 +81,13 @@ class RateLimitMiddleware:
         return None
 
     def _client_ip(self, scope: Scope) -> str:
-        forwarded = self._extract_header(scope, b"x-forwarded-for")
-        if forwarded:
-            return forwarded.split(",")[0].strip()
+        settings = get_settings()
+        if settings.trust_proxy_headers:
+            forwarded = self._extract_header(scope, b"x-forwarded-for")
+            if forwarded:
+                parts = [p.strip() for p in forwarded.split(",") if p.strip()]
+                if parts:
+                    return parts[-1]
         client = scope.get("client")
         return client[0] if client else "unknown"
 

@@ -409,6 +409,17 @@ def list_blocks(db: Session, *, professional_id: UUID | None = None) -> list[Blo
 
 
 def create_block(db: Session, payload: BloqueoAgendaCreate, actor: UsuarioInterno) -> BloqueoAgenda:
+    if actor.rol == "MEDICO" and payload.id_profesional != actor.id_usuario:
+        record_audit_event(
+            db,
+            accion="INTENTO_403",
+            id_usuario=actor.id_usuario,
+            metadata={"rol": actor.rol, "reason": "BUG-24 cross-doctor block creation blocked"},
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Un médico solo puede crear bloqueos sobre su propia agenda.",
+        )
     _validate_active_medico(db, payload.id_profesional)
     block = BloqueoAgenda(
         id_profesional=payload.id_profesional,
@@ -423,10 +434,21 @@ def create_block(db: Session, payload: BloqueoAgendaCreate, actor: UsuarioIntern
     return block
 
 
-def delete_block(db: Session, block_id: UUID) -> None:
+def delete_block(db: Session, block_id: UUID, actor: UsuarioInterno | None = None) -> None:
     block = db.get(BloqueoAgenda, block_id)
     if block is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Bloqueo de agenda no encontrado.")
+    if actor is not None and actor.rol == "MEDICO" and block.id_profesional != actor.id_usuario:
+        record_audit_event(
+            db,
+            accion="INTENTO_403",
+            id_usuario=actor.id_usuario,
+            metadata={"rol": actor.rol, "id_bloqueo": str(block_id), "reason": "BUG-24 cross-doctor block delete blocked"},
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Un médico solo puede eliminar bloqueos de su propia agenda.",
+        )
     db.delete(block)
     db.commit()
 
@@ -1012,6 +1034,27 @@ def transition_appointment(
             detail="Solo el rol MEDICO puede finalizar una atención (RN-03).",
         )
 
+    if (
+        actor.rol == "MEDICO"
+        and turno.id_profesional != actor.id_usuario
+        and nuevo_estado in ("EN_ATENCION", "FINALIZADO", "CANCELADO", "AUSENTE")
+    ):
+        record_audit_event(
+            db,
+            accion="INTENTO_403",
+            id_usuario=actor.id_usuario,
+            metadata={
+                "rol": actor.rol,
+                "id_turno": str(turno.id_turno),
+                "nuevo_estado": nuevo_estado,
+                "reason": "BUG-24 cross-doctor appointment transition blocked",
+            },
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Un médico solo puede operar sobre turnos asignados a su propia agenda.",
+        )
+
     now_utc = datetime.now(timezone.utc)
     turno.estado = nuevo_estado
     if nuevo_estado == "EN_SALA_DE_ESPERA":
@@ -1089,6 +1132,17 @@ def cancel_professional_day(
     db: Session, payload: CancelDayRequest, actor: UsuarioInterno
 ) -> CancelDayResponse:
     """H-03: Block full day, move active appointments to REPROGRAMACION_PENDIENTE, and queue priority WA handoffs."""
+    if actor.rol == "MEDICO" and payload.id_profesional != actor.id_usuario:
+        record_audit_event(
+            db,
+            accion="INTENTO_403",
+            id_usuario=actor.id_usuario,
+            metadata={"rol": actor.rol, "reason": "BUG-24 cross-doctor cancel-day blocked"},
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Un médico solo puede cancelar su propia jornada (H-03).",
+        )
     prof = _validate_active_medico(db, payload.id_profesional)
     day_start, day_end = _day_bounds_ar(payload.fecha)
 

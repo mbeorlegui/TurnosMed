@@ -11,7 +11,7 @@ import re
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException, status
-from sqlalchemy import desc, select
+from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -51,6 +51,7 @@ from app.domains.security_admin.models import UsuarioInterno
 from app.domains.security_admin.service import logout_user, record_audit_event
 
 MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024  # 10 MB (RF-07 / RN-05)
+MAX_PUBLIC_ATTACHMENTS_PER_APPOINTMENT = 5
 ALLOWED_MIME_TYPES: frozenset[str] = frozenset({"image/jpeg", "image/png", "application/pdf"})
 _SEVERITY_ORDER: dict[str, int] = {"GRAVE_ANAFILAXIA": 0, "MODERADA": 1, "LEVE": 2}
 
@@ -465,12 +466,32 @@ def update_evolution_draft(
             status_code=status.HTTP_409_CONFLICT,
             detail="RN-03: No se permite modificar una evolución cerrada (CERRADA_INMUTABLE). Registrá una Adenda.",
         )
+    if entry.id_profesional != actor.id_usuario:
+        record_audit_event(
+            db,
+            accion="INTENTO_403",
+            id_usuario=actor.id_usuario,
+            id_paciente=entry.id_paciente,
+            metadata={"rol": actor.rol, "id_entrada": str(entry.id_entrada), "reason": "BUG-23 cross-doctor draft edit blocked"},
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Solo el profesional autor del borrador puede editarlo (Ley 26.529).",
+        )
 
     updates = payload.model_dump(exclude_unset=True)
     for k, v in updates.items():
         if isinstance(v, str):
             setattr(entry, k, v.strip())
     db.add(entry)
+    record_audit_event(
+        db,
+        accion="ACTUALIZAR_BORRADOR_HCE",
+        id_usuario=actor.id_usuario,
+        id_paciente=entry.id_paciente,
+        metadata={"id_entrada": str(entry.id_entrada)},
+        commit=False,
+    )
     db.commit()
     db.refresh(entry)
     names = _prof_names_map(db, {entry.id_profesional})
@@ -492,6 +513,18 @@ def autosave_evolution_on_timeout(
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="RN-03: La evolución ya está cerrada e inmutable.",
+            )
+        if entry.id_profesional != actor.id_usuario:
+            record_audit_event(
+                db,
+                accion="INTENTO_403",
+                id_usuario=actor.id_usuario,
+                id_paciente=entry.id_paciente,
+                metadata={"rol": actor.rol, "id_entrada": str(entry.id_entrada), "reason": "BUG-23 cross-doctor draft autosave blocked"},
+            )
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Solo el profesional autor del borrador puede autoguardarlo (Ley 26.529).",
             )
         entry.motivo_consulta = payload.motivo_consulta.strip()
         entry.evolucion_texto = payload.evolucion_texto.strip()
@@ -548,6 +581,18 @@ def close_evolution_immutable(
         )
     if not actor.numero_matricula:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="RN-07: Matrícula profesional requerida.")
+    if entry.id_profesional != actor.id_usuario:
+        record_audit_event(
+            db,
+            accion="INTENTO_403",
+            id_usuario=actor.id_usuario,
+            id_paciente=entry.id_paciente,
+            metadata={"rol": actor.rol, "id_entrada": str(entry.id_entrada), "reason": "BUG-23 cross-doctor draft close blocked"},
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Solo el profesional autor del borrador puede firmarlo y cerrarlo (Ley 26.529).",
+        )
 
     entry.estado_entrada = "CERRADA_INMUTABLE"
     entry.matricula_profesional_firma = actor.numero_matricula
@@ -760,19 +805,52 @@ def upload_public_appointment_attachment(
     canal: str = "WEB",
 ) -> DocumentoAdjuntoResponse:
     """Optional attachment upload during public Web/WhatsApp booking (RF-07 / RN-05)."""
+    if categoria != "ADMINISTRATIVO":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="RN-05: El canal público solo permite adjuntos administrativos (carnet, DNI u orden médica).",
+        )
     turno = db.get(Turno, turno_id)
     if turno is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Turno no encontrado.")
+    if turno.estado not in ("SOLICITADO", "RESERVADO", "CONFIRMADO"):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Solo se pueden adjuntar documentos a turnos vigentes (estado actual: {turno.estado}).",
+        )
+    if turno.estado == "SOLICITADO" and turno.bloqueo_expira_en is not None:
+        exp_dt = turno.bloqueo_expira_en
+        if exp_dt.tzinfo is None:
+            exp_dt = exp_dt.replace(tzinfo=timezone.utc)
+        if exp_dt <= datetime.now(timezone.utc):
+            raise HTTPException(
+                status_code=status.HTTP_410_GONE,
+                detail="El bloqueo temporal de 5 minutos expiró (RN-02).",
+            )
     patient = _get_patient_or_404(db, turno.id_paciente)
     clean_dni = "".join(ch for ch in dni if ch.isdigit())
     if patient.dni != clean_dni:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="El DNI no corresponde al titular del turno.")
 
+    existing_count = (
+        db.scalar(
+            select(func.count())
+            .select_from(DocumentoAdjunto)
+            .where(DocumentoAdjunto.id_turno == turno.id_turno)
+        )
+        or 0
+    )
+    if existing_count >= MAX_PUBLIC_ATTACHMENTS_PER_APPOINTMENT:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Se alcanzó el máximo de {MAX_PUBLIC_ATTACHMENTS_PER_APPOINTMENT} adjuntos por turno.",
+        )
+
     return upload_attachment(
         db,
         patient_id=patient.id_paciente,
         turno_id=turno.id_turno,
-        categoria=categoria,
+        categoria="ADMINISTRATIVO",
         filename=filename,
         content_type=content_type,
         content=content,
