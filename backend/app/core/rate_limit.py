@@ -48,7 +48,7 @@ class SlidingWindowRateLimiter:
         now = time.monotonic()
         cutoff = now - self._window
         with self._lock:
-            if len(self._buckets) > 1000:
+            if len(self._buckets) >= self._max_keys or len(self._buckets) > 1000:
                 self._prune_stale_locked(cutoff)
             bucket = self._buckets.setdefault(key, deque())
             while bucket and bucket[0] <= cutoff:
