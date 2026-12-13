@@ -1208,4 +1208,200 @@ describe("TurnosMed Frontend Phase 8 (RBAC, 2FA, HCE Banner, Portal TTL & Dark M
     fireEvent.click(screen.getByRole("button", { name: /Especialidades y Agendas Base/i }));
     expect(screen.queryByText(/al menos una letra mayúscula/i)).not.toBeInTheDocument();
   });
+
+  it("BUG-07, BUG-16, BUG-17 & BUG-18: dynamic ABAC badges, handoff 1000-char counter, mobile agenda cards and HCE fecha_aproximada", async () => {
+    // 1. BUG-07: Dynamic ABAC RoleBadge updates on toggle without hardcoded suffixes
+    window.sessionStorage.setItem("turnosmed-access-token", "tok-admin-bug07");
+    window.sessionStorage.setItem("turnosmed-user", JSON.stringify(ADMIN_USER));
+    const cleanRecep = { ...RECEPCION_USER, nombre_completo: "Ana Gómez", permiso_hce_especial: false };
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/auth/me")) return mockJson(ADMIN_USER);
+      if (url.endsWith("/api/v1/auth/session-status")) {
+        return mockJson({
+          authenticated: true,
+          idle_seconds: 5,
+          remaining_seconds: 1795,
+          timeout_minutes: 30,
+          warning_minutes: 28,
+          warning_active: false,
+          ultima_actividad: new Date().toISOString(),
+        });
+      }
+      if (url.endsWith("/api/v1/admin/users")) return mockJson([ADMIN_USER, cleanRecep]);
+      if (url.includes(`/api/v1/admin/users/${cleanRecep.id_usuario}`) && init?.method === "PATCH") {
+        return mockJson({ ...cleanRecep, permiso_hce_especial: true });
+      }
+      return mockJson([]);
+    });
+
+    const adminView = render(<AppWithRouter initialEntries={["/admin/usuarios"]} />);
+    await waitFor(() => expect(screen.getByText("Ana Gómez")).toBeInTheDocument());
+    expect(screen.getByText("Sin acceso HCE")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Sin acceso HCE" }));
+    await waitFor(() => {
+      expect(screen.getByText("Lectura HCE Activa")).toBeInTheDocument();
+      expect(screen.getByText("RECEPCIONISTA · HCE")).toBeInTheDocument();
+    });
+    adminView.unmount();
+
+    // 2. BUG-16: Handoff reply input enforces maxLength=1000 and shows live character counter
+    window.sessionStorage.setItem("turnosmed-access-token", "tok-rec-bug16");
+    window.sessionStorage.setItem("turnosmed-user", JSON.stringify(cleanRecep));
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/auth/me")) return mockJson(cleanRecep);
+      if (url.endsWith("/api/v1/auth/session-status")) {
+        return mockJson({
+          authenticated: true,
+          idle_seconds: 5,
+          remaining_seconds: 1795,
+          timeout_minutes: 30,
+          warning_minutes: 28,
+          warning_active: false,
+          ultima_actividad: new Date().toISOString(),
+        });
+      }
+      if (url.includes("/api/v1/handoff/tickets")) {
+        return mockJson([
+          {
+            id_sesion: "h-1",
+            id_paciente: "p1",
+            paciente_dni: "28451990",
+            paciente_nombre: "María López",
+            telefono_whatsapp: "+5491155550101",
+            modo_actual: "HANDOFF_RECEPCION",
+            estado_ticket: "EN_ATENCION",
+            es_alerta_cancelacion_tardia: false,
+            id_recepcionista_asignado: cleanRecep.id_usuario,
+            recepcionista_nombre: "Ana Gómez",
+            resumen_contexto: { motivo: "Consulta", mensajes: [{ sender: "paciente", text: "Hola" }] },
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          },
+        ]);
+      }
+      return mockJson([]);
+    });
+
+    const handoffView = render(<AppWithRouter initialEntries={["/recepcion/derivaciones"]} />);
+    await waitFor(() =>
+      expect(screen.getByPlaceholderText(/Escribí una respuesta al paciente por WhatsApp/i)).toBeInTheDocument()
+    );
+    const replyInput = screen.getByPlaceholderText(/Escribí una respuesta al paciente por WhatsApp/i) as HTMLInputElement;
+    expect(replyInput.maxLength).toBe(1000);
+    fireEvent.change(replyInput, { target: { value: "Hola María" } });
+    expect(screen.getByText("10/1000 caracteres")).toBeInTheDocument();
+    handoffView.unmount();
+
+    // 3. BUG-17: Mobile cards (md:hidden) render alongside desktop table in /medico/agenda
+    window.sessionStorage.setItem("turnosmed-access-token", "tok-med-bug17");
+    window.sessionStorage.setItem("turnosmed-user", JSON.stringify(MEDICO_USER));
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/auth/me")) return mockJson(MEDICO_USER);
+      if (url.endsWith("/api/v1/auth/session-status")) {
+        return mockJson({
+          authenticated: true,
+          idle_seconds: 5,
+          remaining_seconds: 1795,
+          timeout_minutes: 30,
+          warning_minutes: 28,
+          warning_active: false,
+          ultima_actividad: new Date().toISOString(),
+        });
+      }
+      if (url.includes("/api/v1/appointments")) {
+        return mockJson([
+          {
+            id_turno: "t-mob-1",
+            id_paciente: "p1",
+            paciente_dni: "28451990",
+            paciente_nombre: "María López",
+            id_profesional: MEDICO_USER.id_usuario,
+            profesional_nombre: MEDICO_USER.nombre_completo,
+            id_especialidad: "esp-1",
+            especialidad_nombre: "Cardiología",
+            fecha_hora_inicio: new Date().toISOString(),
+            duracion_minutos: 30,
+            es_sobreturno: false,
+            canal_origen: "WEB",
+            estado: "EN_ATENCION",
+            hora_llegada_sala: null,
+            bloqueo_expira_en: null,
+            observaciones: null,
+            adjuntos_count: 0,
+          },
+        ]);
+      }
+      if (url.includes("/api/v1/waiting-room")) {
+        return mockJson({ fecha: "2026-12-10", en_sala_de_espera: [], en_atencion: [] });
+      }
+      return mockJson([]);
+    });
+
+    const agendaView = render(<AppWithRouter initialEntries={["/medico/agenda"]} />);
+    await waitFor(() => {
+      const articles = document.querySelectorAll("article");
+      expect(articles.length).toBeGreaterThanOrEqual(1);
+      expect(screen.getAllByRole("button", { name: /Finalizar/i }).length).toBeGreaterThanOrEqual(2);
+    });
+    agendaView.unmount();
+
+    // 4. BUG-18: Antecedentes fecha_aproximada surfaces backend validation error cleanly
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/auth/me")) return mockJson(MEDICO_USER);
+      if (url.endsWith("/api/v1/auth/session-status")) {
+        return mockJson({
+          authenticated: true,
+          idle_seconds: 5,
+          remaining_seconds: 1795,
+          timeout_minutes: 30,
+          warning_minutes: 28,
+          warning_active: false,
+          ultima_actividad: new Date().toISOString(),
+        });
+      }
+      if (url.includes("/api/v1/clinical/patients/p1/hce")) {
+        return mockJson({
+          solo_lectura: false,
+          paciente: { id_paciente: "p1", dni: "28451990", nombre_completo: "María López", obra_social_prepaga: "OSDE", nro_afiliado: "1" },
+          tiene_alergia_grave: false,
+          banner_alergias: [],
+          alergias: [],
+          antecedentes: [],
+          medicacion_habitual: [],
+          borradores_pendientes: [],
+          evoluciones: [],
+          adjuntos_clinicos: [],
+        });
+      }
+      if (url.endsWith("/api/v1/clinical/patients/p1/antecedents") && init?.method === "POST") {
+        return mockJson(
+          { detail: [{ msg: "Value error, La fecha aproximada ingresada no existe en el calendario." }] },
+          422
+        );
+      }
+      return mockJson([]);
+    });
+
+    render(<AppWithRouter initialEntries={["/medico/hce/p1"]} />);
+    await waitFor(() => expect(screen.getByRole("button", { name: /Antecedentes/i })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: /Antecedentes/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Registrar$/i }));
+
+    const fechaInput = screen.getByPlaceholderText(/Fecha aprox\./i) as HTMLInputElement;
+    expect(fechaInput.maxLength).toBe(20);
+    fireEvent.change(screen.getByPlaceholderText(/Descripción del antecedente/i), {
+      target: { value: "Hipertensión QA" },
+    });
+    fireEvent.change(fechaInput, { target: { value: "99/99/2099" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Guardar$/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/no existe en el calendario/i)).toBeInTheDocument();
+    });
+  });
 });
