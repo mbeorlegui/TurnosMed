@@ -1,0 +1,35 @@
+$ ollama list
+NAME              PARAMS   QUANTIZATION   SIZE
+gemma4:e2b        4.6B     Q4_K_M         4.27 GB
+
+$ python scripts/ollama-local-query.py --model gemma4:e2b
+[HTTP 200] provider=ollama model=gemma4:e2b latency_ms=87556.24 prompt_tokens=432 completion_tokens=283 total_tokens=715 speed=3.65 tok/s cost_usd=$0.00
+
+--- RESPUESTA DEL MODELO LOCAL SOBRE EL MODELO DE DATOS DE TURNOSMED ---
+## Respuesta Técnica PostgreSQL para TurnosMed
+
+### 1) Consulta SQL
+
+```sql
+SELECT
+    T.id,
+    P.nombre AS nombre_paciente,
+    P.apellido AS apellido_paciente,
+    T.fecha_hora_inicio,
+    T.estado
+FROM
+    TURNOS T
+JOIN
+    PACIENTES P ON T.id_paciente = P.id
+WHERE
+    T.estado <> 'CANCELADO'
+    AND T.estado <> 'REPROGRAMACION_PENDIENTE'
+    AND T.fecha_hora_inicio >= CURRENT_DATE
+ORDER BY
+    T.fecha_hora_inicio;
+```
+
+### 2) Explicación del Índice Único Parcial
+
+El índice único parcial `UNIQUE (id_profesional, fecha_hora_inicio) WHERE es_sobreturno = false AND estado NOT IN ('CANCELADO', 'REPROGRAMACION_PENDIENTE')` garantiza la unicidad de la combinación profesional/hora de inicio solo para turnos operativos. Esto permite que múltiples sistemas (WhatsApp y Web) accedan y registren la disponibilidad de un profesional simultáneamente sin generar conflictos de inserción, mientras que la exclusión de `es_sobreturno = false` asegura que los turnos de sobreturno no interfieran con la lógica de disponibilidad estándar.
+------------------------------------------------------------------------

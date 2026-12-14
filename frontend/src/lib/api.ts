@@ -1,4 +1,5 @@
 import type {
+  AdminTelemetryResetResponse,
   AdminTelemetryResponse,
   AgendaResponse,
   AlergiaResponse,
@@ -308,6 +309,13 @@ export function apiAdminAuditLog(token: string, accion?: string, limit = 100): P
 
 export function apiAdminTelemetry(token: string, limit = 40): Promise<AdminTelemetryResponse> {
   return apiRequest<AdminTelemetryResponse>(`/api/v1/admin/telemetry?limit=${limit}`, { token });
+}
+
+export function apiAdminResetTelemetry(token: string): Promise<AdminTelemetryResetResponse> {
+  return apiRequest<AdminTelemetryResetResponse>("/api/v1/admin/telemetry/reset", {
+    method: "POST",
+    token,
+  });
 }
 
 // --- Backups (.tmbak) & Dual Restore (Exclusive ADMIN) ---

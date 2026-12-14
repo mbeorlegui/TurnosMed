@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { Activity, AlertCircle, FileSearch, RefreshCw, ShieldCheck } from "lucide-react";
 
 import { TableSkeleton } from "../../components/Skeleton";
@@ -37,33 +38,14 @@ export function AdminAuditView() {
     void loadData();
   }, [loadData]);
 
-  const metrics = telemetry?.metrics as
-    | {
-        http?: {
-          total_requests?: number;
-          error_requests?: number;
-          avg_latency_ms?: number;
-          status_classes?: Record<string, number>;
-          latency?: { avg_ms?: number; min_ms?: number; max_ms?: number; p95_ms?: number };
-        };
-        llm?: {
-          total_calls?: number;
-          total_tokens?: number;
-          fallback_count?: number;
-          fallback_triggers?: number;
-        };
-      }
-    | undefined;
-
+  const metrics = telemetry?.metrics;
   const httpStatusClasses = metrics?.http?.status_classes;
   const httpErrorCount =
     typeof metrics?.http?.error_requests === "number"
       ? metrics.http.error_requests
       : (httpStatusClasses?.["4xx"] ?? 0) + (httpStatusClasses?.["5xx"] ?? 0);
-  const httpAvgLatencyMs =
-    metrics?.http?.latency?.avg_ms ?? metrics?.http?.avg_latency_ms ?? 0;
-  const llmFallbackCount =
-    metrics?.llm?.fallback_triggers ?? metrics?.llm?.fallback_count ?? 0;
+  const httpAvgLatencyMs = metrics?.http?.latency?.avg_ms ?? 0;
+  const llmFallbackCount = metrics?.llm?.fallback_triggers ?? 0;
 
   return (
     <div className="mx-auto max-w-6xl space-y-5 p-4 sm:p-6">
@@ -105,10 +87,18 @@ export function AdminAuditView() {
               <Activity className="h-4 w-4 text-clinical-teal dark:text-teal-400" aria-hidden="true" />
               Telemetría Operativa en Vivo
             </div>
-            <span className="inline-flex items-center gap-1 text-xs text-teal-700 dark:text-teal-300">
-              <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-              {telemetry.privacy_notice}
-            </span>
+            <div className="flex items-center gap-3">
+              <span className="inline-flex items-center gap-1 text-xs text-teal-700 dark:text-teal-300">
+                <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                {telemetry.privacy_notice}
+              </span>
+              <Link
+                to="/admin/metricas"
+                className="text-xs font-semibold text-clinical-teal underline-offset-4 hover:underline dark:text-teal-400"
+              >
+                Ver panel completo →
+              </Link>
+            </div>
           </div>
 
           <dl className="mt-3 grid grid-cols-2 gap-4 text-xs sm:grid-cols-3 lg:grid-cols-6">
