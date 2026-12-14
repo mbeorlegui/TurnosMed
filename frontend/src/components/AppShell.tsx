@@ -1,6 +1,7 @@
 import { Suspense, lazy, useState, type ReactNode } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import {
+  Activity,
   AlertTriangle,
   Bot,
   CalendarClock,
@@ -135,6 +136,7 @@ export function AppShell({ children, pendingHandoffCount = 0, onPatientCreated }
 
   const navItems: NavItem[] = isAdmin
     ? [
+        { to: "/admin/metricas", label: "Métricas y Servidor", icon: Activity },
         { to: "/admin/usuarios", label: "Usuarios y Matrículas", icon: Users },
         { to: "/admin/bot", label: "Configuración Bot (LLM / Reglas)", icon: Bot },
         { to: "/admin/seguridad-backups", label: "Reglas y Seguridad / Backups", icon: ShieldCheck },
@@ -346,7 +348,7 @@ export function AppShell({ children, pendingHandoffCount = 0, onPatientCreated }
         )}
 
         {/* Main Workspace */}
-        <main className="min-w-0 flex-1 overflow-x-hidden">{children}</main>
+        <main className="min-w-0 flex-1 overflow-x-clip">{children}</main>
       </div>
 
       {/* 28-minute Inactivity Warning Modal (RF-08 / H-01 / CA-04) */}

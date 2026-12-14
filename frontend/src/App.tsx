@@ -6,6 +6,7 @@ import {
   Navigate,
   Route,
   Routes,
+  useLocation,
 } from "react-router-dom";
 import { ShieldAlert } from "lucide-react";
 
@@ -60,6 +61,11 @@ const AdminUsersView = lazy(() =>
 const AdminBotConfigView = lazy(() =>
   import("./modules/admin/AdminBotConfigView").then((m) => ({
     default: m.AdminBotConfigView,
+  }))
+);
+const AdminMetricsDashboardView = lazy(() =>
+  import("./modules/admin/AdminMetricsDashboardView").then((m) => ({
+    default: m.AdminMetricsDashboardView,
   }))
 );
 const AdminSecurityBackupsView = lazy(() =>
@@ -189,10 +195,22 @@ function RootRedirect() {
   return <Navigate to={user ? homeRouteForUser(user) : "/login"} replace />;
 }
 
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    if (typeof window !== "undefined" && typeof window.scrollTo === "function") {
+      window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+    }
+  }, [pathname]);
+  return null;
+}
+
 export function AppRoutes() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-clinical-surface dark:bg-slate-950" />}>
-      <Routes>
+    <>
+      <ScrollToTop />
+      <Suspense fallback={<div className="min-h-screen bg-clinical-surface dark:bg-slate-950" />}>
+        <Routes>
       {/* Public Channels (No login required) */}
       <Route path="/login" element={<AuthPage />} />
       <Route path="/reservar" element={<PublicBookingPage />} />
@@ -260,6 +278,14 @@ export function AppRoutes() {
 
       {/* Technical Admin Console — Strictly Zero Patients/HCE (Design.md §9.3 / CA-03) */}
       <Route
+        path="/admin/metricas"
+        element={
+          <ProtectedRoleShell allowedRoles={["ADMIN"]}>
+            {() => <AdminMetricsDashboardView />}
+          </ProtectedRoleShell>
+        }
+      />
+      <Route
         path="/admin/usuarios"
         element={
           <ProtectedRoleShell allowedRoles={["ADMIN"]}>
@@ -295,8 +321,9 @@ export function AppRoutes() {
       {/* Root & Fallback */}
       <Route path="/" element={<RootRedirect />} />
       <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
-    </Suspense>
+        </Routes>
+      </Suspense>
+    </>
   );
 }
 

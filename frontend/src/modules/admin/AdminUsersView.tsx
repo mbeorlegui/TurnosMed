@@ -243,7 +243,11 @@ export function AdminUsersView() {
           <div className="inline-flex rounded-lg border border-clinical-border bg-white p-0.5 dark:border-slate-700 dark:bg-slate-900">
             <button
               type="button"
-              onClick={() => setTab("USUARIOS")}
+              onClick={() => {
+                setTab("USUARIOS");
+                setError(null);
+                setFeedback(null);
+              }}
               className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
                 tab === "USUARIOS"
                   ? "bg-clinical-teal text-white dark:bg-teal-600"
@@ -254,7 +258,11 @@ export function AdminUsersView() {
             </button>
             <button
               type="button"
-              onClick={() => setTab("AGENDAS_BASE")}
+              onClick={() => {
+                setTab("AGENDAS_BASE");
+                setError(null);
+                setFeedback(null);
+              }}
               className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
                 tab === "AGENDAS_BASE"
                   ? "bg-clinical-teal text-white dark:bg-teal-600"

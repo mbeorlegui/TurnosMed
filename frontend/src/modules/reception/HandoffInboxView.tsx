@@ -115,13 +115,20 @@ export function HandoffInboxView({ onPendingCountChange }: HandoffInboxViewProps
     }
   };
 
+  const MAX_REPLY_CHARS = 1000;
+
   const handleReply = async (e: FormEvent) => {
     e.preventDefault();
-    if (!token || !activeTicket || !replyText.trim()) return;
+    const trimmed = replyText.trim();
+    if (!token || !activeTicket || !trimmed) return;
+    if (trimmed.length > MAX_REPLY_CHARS) {
+      setError(`La respuesta no puede superar los ${MAX_REPLY_CHARS} caracteres.`);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
-      const updated = await apiReplyHandoffTicket(token, activeTicket.id_sesion, replyText.trim());
+      const updated = await apiReplyHandoffTicket(token, activeTicket.id_sesion, trimmed);
       setTickets((prev) => prev.map((t) => (t.id_sesion === updated.id_sesion ? updated : t)));
       setReplyText("");
     } catch (err) {
@@ -385,22 +392,30 @@ export function HandoffInboxView({ onPendingCountChange }: HandoffInboxViewProps
               {/* Reply & Resolve Footer (or Resolved summary bar) */}
               {activeTicket.estado_ticket !== "RESUELTO" ? (
                 <div className="shrink-0 space-y-3 border-t border-clinical-border bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/40">
-                  <form onSubmit={(e) => void handleReply(e)} className="flex gap-2">
-                    <input
-                      type="text"
-                      value={replyText}
-                      onChange={(e) => setReplyText(e.target.value)}
-                      placeholder="Escribí una respuesta al paciente por WhatsApp..."
-                      className="flex-1 rounded-lg border border-clinical-border bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-clinical-teal dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                    />
-                    <button
-                      type="submit"
-                      disabled={busy || !replyText.trim()}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-clinical-teal px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50 dark:bg-teal-600"
-                    >
-                      <Send className="h-4 w-4" aria-hidden="true" />
-                      Enviar
-                    </button>
+                  <form onSubmit={(e) => void handleReply(e)} className="space-y-1">
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        maxLength={MAX_REPLY_CHARS}
+                        value={replyText}
+                        onChange={(e) => setReplyText(e.target.value)}
+                        placeholder="Escribí una respuesta al paciente por WhatsApp..."
+                        className="flex-1 rounded-lg border border-clinical-border bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-clinical-teal dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                      />
+                      <button
+                        type="submit"
+                        disabled={busy || !replyText.trim() || replyText.trim().length > MAX_REPLY_CHARS}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-clinical-teal px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50 dark:bg-teal-600"
+                      >
+                        <Send className="h-4 w-4" aria-hidden="true" />
+                        Enviar
+                      </button>
+                    </div>
+                    <div className="flex justify-end text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+                      <span className={replyText.length > MAX_REPLY_CHARS ? "font-semibold text-clinical-danger" : ""}>
+                        {replyText.length}/{MAX_REPLY_CHARS} caracteres
+                      </span>
+                    </div>
                   </form>
 
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-1">

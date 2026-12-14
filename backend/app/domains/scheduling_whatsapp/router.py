@@ -380,8 +380,8 @@ def operational_create_block(
     tags=[TAG_SCHEDULING],
     summary="Eliminar bloqueo de agenda",
 )
-def operational_delete_block(block_id: UUID, _: OperationalAgendaUser, db: DbSession) -> Response:
-    delete_block(db, block_id)
+def operational_delete_block(block_id: UUID, actor: OperationalAgendaUser, db: DbSession) -> Response:
+    delete_block(db, block_id, actor=actor)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -586,6 +586,23 @@ def handoff_resolve_ticket(
 # --- 7. Simulador Interactivo WhatsApp, Webhook Meta Cloud API y Recordatorios (RF-03, RF-04, RN-04, RN-06) ---
 
 
+def _require_demo_mode_for_simulator() -> None:
+    if not get_settings().demo_mode:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="El Simulador de WhatsApp está habilitado únicamente en DEMO_MODE (Ley 25.326).",
+        )
+
+
+def _mask_dni(dni: str | None) -> str | None:
+    if not dni:
+        return None
+    digits = "".join(ch for ch in str(dni) if ch.isdigit())
+    if len(digits) <= 3:
+        return "***"
+    return f"{'*' * (len(digits) - 3)}{digits[-3:]}"
+
+
 @router.post(
     "/api/v1/whatsapp/simulator/message",
     response_model=WhatsAppOrchestratorResponse,
@@ -595,6 +612,7 @@ def handoff_resolve_ticket(
 def whatsapp_simulator_message(
     payload: WhatsAppSimulatorMessageRequest, db: DbSession
 ) -> WhatsAppOrchestratorResponse:
+    _require_demo_mode_for_simulator()
     return process_incoming_whatsapp_message(
         db,
         telefono_whatsapp=payload.telefono_whatsapp,
@@ -613,6 +631,7 @@ def whatsapp_simulator_session(
     db: DbSession,
     telefono_whatsapp: Annotated[str, Query(min_length=6, max_length=40)],
 ) -> HandoffTicketResponse | None:
+    _require_demo_mode_for_simulator()
     norm_phone = normalize_whatsapp_phone(telefono_whatsapp)
     session = db.scalar(
         select(SesionWhatsAppHandoff)
@@ -627,18 +646,23 @@ def whatsapp_simulator_session(
         if session.id_recepcionista_asignado
         else None
     )
+    raw_dni = patient.dni if patient else session.resumen_contexto.get("dni")
+    safe_ctx = dict(session.resumen_contexto or {})
+    if "dni" in safe_ctx:
+        safe_ctx["dni"] = _mask_dni(str(safe_ctx["dni"])) if safe_ctx["dni"] else None
+
     return HandoffTicketResponse(
         id_sesion=session.id_sesion,
-        id_paciente=session.id_paciente,
-        paciente_dni=patient.dni if patient else session.resumen_contexto.get("dni"),
-        paciente_nombre=patient.nombre_completo if patient else session.resumen_contexto.get("nombre"),
+        id_paciente=None,
+        paciente_dni=_mask_dni(str(raw_dni)) if raw_dni else None,
+        paciente_nombre=patient.nombre_completo if patient else safe_ctx.get("nombre"),
         telefono_whatsapp=session.telefono_whatsapp,
         modo_actual=session.modo_actual,  # type: ignore[arg-type]
         estado_ticket=session.estado_ticket,  # type: ignore[arg-type]
         es_alerta_cancelacion_tardia=session.es_alerta_cancelacion_tardia,
         id_recepcionista_asignado=session.id_recepcionista_asignado,
         recepcionista_nombre=recep.nombre_completo if recep else None,
-        resumen_contexto=dict(session.resumen_contexto or {}),
+        resumen_contexto=safe_ctx,
         created_at=session.created_at,
         updated_at=session.updated_at,
     )

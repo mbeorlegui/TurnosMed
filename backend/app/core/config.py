@@ -40,6 +40,7 @@ class Settings(BaseSettings):
     rate_limit_ip_per_minute: int = 120
     rate_limit_user_per_minute: int = 180
     rate_limit_auth_per_minute: int = 20
+    trust_proxy_headers: bool = False
 
     # Object Storage (MinIO local / Supabase Storage S3 prod)
     s3_endpoint_url: str = "http://minio:9000"

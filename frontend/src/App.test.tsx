@@ -717,4 +717,884 @@ describe("TurnosMed Frontend Phase 8 (RBAC, 2FA, HCE Banner, Portal TTL & Dark M
       expect(screen.getByText(/BORRADOR_PENDIENTE \(H-01\)/i)).toBeInTheDocument();
     });
   });
+
+  it("BUG-02 & BUG-03: renders real backend telemetry KPIs and valid audit action filter options", async () => {
+    window.sessionStorage.setItem("turnosmed-access-token", "tok-admin-audit");
+    window.sessionStorage.setItem("turnosmed-user", JSON.stringify(ADMIN_USER));
+    const auditRequests: string[] = [];
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/auth/me")) return mockJson(ADMIN_USER);
+      if (url.endsWith("/api/v1/auth/session-status")) {
+        return mockJson({
+          authenticated: true,
+          idle_seconds: 10,
+          remaining_seconds: 1790,
+          timeout_minutes: 30,
+          warning_minutes: 28,
+          warning_active: false,
+          ultima_actividad: new Date().toISOString(),
+        });
+      }
+      if (url.includes("/api/v1/admin/telemetry")) {
+        return mockJson({
+          metrics: {
+            http: {
+              total_requests: 42,
+              status_classes: { "2xx": 39, "4xx": 2, "5xx": 1 },
+              latency: { avg_ms: 14.6, min_ms: 1.2, max_ms: 88.0, p95_ms: 40.0 },
+            },
+            llm: {
+              total_calls: 5,
+              total_tokens: 950,
+              fallback_triggers: 2,
+            },
+          },
+          recent_events: [],
+          privacy_notice: "Sin PII",
+        });
+      }
+      if (url.includes("/api/v1/admin/audit")) {
+        auditRequests.push(url);
+        return mockJson([]);
+      }
+      return mockJson([]);
+    });
+
+    render(<AppWithRouter initialEntries={["/admin/auditoria"]} />);
+
+    await waitFor(() => {
+      expect(screen.getByText("14.6 ms")).toBeInTheDocument();
+      expect(screen.getByText("950")).toBeInTheDocument();
+    });
+
+    // Verify 4xx + 5xx = 3 errors and 2 LLM fallbacks
+    const errorsTerm = screen.getByText("Errores HTTP").nextElementSibling;
+    const fallbacksTerm = screen.getByText("Fallbacks LLM").nextElementSibling;
+    expect(errorsTerm?.textContent).toBe("3");
+    expect(fallbacksTerm?.textContent).toBe("2");
+
+    const filterSelect = screen.getByLabelText("Filtrar acción de auditoría");
+    fireEvent.change(filterSelect, { target: { value: "LOGIN_2FA_EXITOSO" } });
+
+    await waitFor(() => {
+      expect(auditRequests.some((u) => u.includes("accion=LOGIN_2FA_EXITOSO"))).toBe(true);
+    });
+  });
+
+  it("BUG-04, BUG-05 & BUG-06: handles empty specialty, cleared date without NaN, and releases hold on back", async () => {
+    const availabilityCalls: string[] = [];
+    const cancelCalls: string[] = [];
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/public/specialties")) {
+        return mockJson([
+          { id_especialidad: "esp-1", nombre: "Cardiología", descripcion: null, activa: true },
+          { id_especialidad: "esp-2", nombre: "Pediatría", descripcion: null, activa: true },
+        ]);
+      }
+      if (url.endsWith("/api/v1/public/professionals")) {
+        return mockJson([
+          {
+            id_usuario: "doc-1",
+            nombre_completo: "Dr. Martín Gómez",
+            numero_matricula: "MN-114520",
+            especialidades: [{ id_especialidad: "esp-1", nombre: "Cardiología", descripcion: null, activa: true }],
+          },
+        ]);
+      }
+      if (url.includes("/api/v1/public/availability")) {
+        availabilityCalls.push(url);
+        return mockJson([
+          {
+            id_profesional: "doc-1",
+            profesional_nombre: "Dr. Martín Gómez",
+            id_especialidad: "esp-1",
+            especialidad: "Cardiología",
+            fecha_hora_inicio: new Date(Date.now() + 86_400_000).toISOString(),
+            duracion_minutos: 20,
+          },
+        ]);
+      }
+      if (url.endsWith("/api/v1/public/appointments/hold") && init?.method === "POST") {
+        return mockJson({
+          id_turno: "turno-hold-1",
+          id_paciente: "pac-1",
+          paciente_dni: "28451990",
+          paciente_nombre: "María López",
+          id_profesional: "doc-1",
+          profesional_nombre: "Dr. Martín Gómez",
+          id_especialidad: "esp-1",
+          especialidad_nombre: "Cardiología",
+          fecha_hora_inicio: new Date(Date.now() + 86_400_000).toISOString(),
+          duracion_minutos: 20,
+          es_sobreturno: false,
+          canal_origen: "WEB",
+          estado: "SOLICITADO",
+          hora_llegada_sala: null,
+          bloqueo_expira_en: new Date(Date.now() + 290_000).toISOString(),
+          observaciones: null,
+          adjuntos_count: 0,
+        });
+      }
+      if (url.includes("/api/v1/public/appointments/turno-hold-1/cancel") && init?.method === "POST") {
+        cancelCalls.push(url);
+        return mockJson({
+          cancelled_automatically: true,
+          estado: "CANCELADO",
+          handoff_created: false,
+          handoff_session_id: null,
+          detail: "Bloqueo temporal liberado correctamente.",
+        });
+      }
+      return mockJson([]);
+    });
+
+    render(<AppWithRouter initialEntries={["/reservar"]} />);
+
+    fireEvent.change(screen.getByLabelText(/DNI/i), { target: { value: "28451990" } });
+    fireEvent.change(screen.getByLabelText(/Nombre y Apellido/i), { target: { value: "María López" } });
+    fireEvent.change(screen.getByLabelText(/Teléfono WhatsApp/i), { target: { value: "+5491155550101" } });
+    fireEvent.click(screen.getByRole("button", { name: /Continuar/i }));
+
+    // BUG-06: Pediatría has no doctors -> warning shown and button disabled
+    await waitFor(() => {
+      expect(screen.getByLabelText("Especialidad")).toBeInTheDocument();
+    });
+    fireEvent.change(screen.getByLabelText("Especialidad"), { target: { value: "esp-2" } });
+    expect(screen.getByText(/no tiene profesionales con agenda disponible/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Ver Horarios Disponibles/i })).toBeDisabled();
+
+    // Switch to Cardiología and proceed to Step 3
+    fireEvent.change(screen.getByLabelText("Especialidad"), { target: { value: "esp-1" } });
+    fireEvent.click(screen.getByRole("button", { name: /Ver Horarios Disponibles/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Dr. Martín Gómez/i)).toBeInTheDocument();
+    });
+
+    // BUG-04: Clearing "Desde" must NOT trigger NaN-NaN-NaN request
+    const callsBeforeClear = availabilityCalls.length;
+    fireEvent.change(screen.getByLabelText("Desde"), { target: { value: "" } });
+    expect(availabilityCalls.length).toBe(callsBeforeClear);
+    expect(availabilityCalls.every((u) => !u.includes("NaN"))).toBe(true);
+
+    // Restore date, select slot -> Step 4, click "Elegir otro horario" -> releases hold (BUG-05)
+    fireEvent.blur(screen.getByLabelText("Desde"));
+    await waitFor(() => {
+      expect(screen.getByText(/Dr. Martín Gómez/i)).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Dr\. Martín Gómez/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /Elegir otro horario/i })).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Elegir otro horario/i }));
+
+    await waitFor(() => {
+      expect(cancelCalls.length).toBe(1);
+    });
+  });
+
+  it("BUG-01 & BUG-08: uses overflow-x-clip on main workspace and resets scroll on route change", async () => {
+    window.sessionStorage.setItem("turnosmed-access-token", "tok-admin-scroll");
+    window.sessionStorage.setItem("turnosmed-user", JSON.stringify(ADMIN_USER));
+    const scrollSpy = vi.fn();
+    window.scrollTo = scrollSpy;
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/auth/me")) return mockJson(ADMIN_USER);
+      if (url.endsWith("/api/v1/auth/session-status")) {
+        return mockJson({
+          authenticated: true,
+          idle_seconds: 5,
+          remaining_seconds: 1795,
+          timeout_minutes: 30,
+          warning_minutes: 28,
+          warning_active: false,
+          ultima_actividad: new Date().toISOString(),
+        });
+      }
+      if (url.includes("/api/v1/admin/telemetry")) {
+        return mockJson({ metrics: {}, recent_events: [], privacy_notice: "Sin PII" });
+      }
+      return mockJson([]);
+    });
+
+    render(<AppWithRouter initialEntries={["/admin/usuarios"]} />);
+
+    await waitFor(() => {
+      const mainEl = document.querySelector("main");
+      expect(mainEl?.className).toContain("overflow-x-clip");
+      expect(mainEl?.className).not.toContain("overflow-x-hidden");
+    });
+
+    const initialCalls = scrollSpy.mock.calls.length;
+    fireEvent.click(screen.getByRole("link", { name: /Auditoría/i }));
+
+    await waitFor(() => {
+      expect(scrollSpy.mock.calls.length).toBeGreaterThan(initialCalls);
+    });
+  });
+
+  it("BUG-09 & BUG-10: validates Step 1 lengths, preserves Step 3 hold errors and updates Step 5 banner after cancel", async () => {
+    const slotIso = new Date(Date.now() + 72 * 3600_000).toISOString();
+    let failFirstHold = true;
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/public/specialties")) {
+        return mockJson([{ id_especialidad: "esp-1", nombre: "Cardiología", descripcion: null, activa: true }]);
+      }
+      if (url.endsWith("/api/v1/public/professionals")) {
+        return mockJson([
+          {
+            id_usuario: "doc-1",
+            nombre_completo: "Dr. Martín Gómez",
+            numero_matricula: "MN-114520",
+            especialidades: [{ id_especialidad: "esp-1", nombre: "Cardiología", descripcion: null, activa: true }],
+          },
+        ]);
+      }
+      if (url.includes("/api/v1/public/availability")) {
+        return mockJson([
+          {
+            id_profesional: "doc-1",
+            profesional_nombre: "Dr. Martín Gómez",
+            id_especialidad: "esp-1",
+            especialidad: "Cardiología",
+            fecha_hora_inicio: slotIso,
+            duracion_minutos: 30,
+          },
+        ]);
+      }
+      if (url.endsWith("/api/v1/public/appointments/hold") && init?.method === "POST") {
+        if (failFirstHold) {
+          failFirstHold = false;
+          return mockJson(
+            { detail: [{ msg: "String should have at most 120 characters" }] },
+            422
+          );
+        }
+        return mockJson({
+          id_turno: "t-bug10",
+          id_paciente: "pac-1",
+          paciente_dni: "28451990",
+          paciente_nombre: "María López",
+          id_profesional: "doc-1",
+          profesional_nombre: "Dr. Martín Gómez",
+          id_especialidad: "esp-1",
+          especialidad_nombre: "Cardiología",
+          fecha_hora_inicio: slotIso,
+          duracion_minutos: 30,
+          es_sobreturno: false,
+          canal_origen: "WEB",
+          estado: "SOLICITADO",
+          hora_llegada_sala: null,
+          bloqueo_expira_en: new Date(Date.now() + 290_000).toISOString(),
+          observaciones: null,
+          adjuntos_count: 0,
+        });
+      }
+      if (url.endsWith("/api/v1/public/appointments/t-bug10/confirm-hold")) {
+        return mockJson({
+          id_turno: "t-bug10",
+          id_paciente: "pac-1",
+          paciente_dni: "28451990",
+          paciente_nombre: "María López",
+          id_profesional: "doc-1",
+          profesional_nombre: "Dr. Martín Gómez",
+          id_especialidad: "esp-1",
+          especialidad_nombre: "Cardiología",
+          fecha_hora_inicio: slotIso,
+          duracion_minutos: 30,
+          es_sobreturno: false,
+          canal_origen: "WEB",
+          estado: "RESERVADO",
+          hora_llegada_sala: null,
+          bloqueo_expira_en: null,
+          observaciones: null,
+          adjuntos_count: 0,
+        });
+      }
+      if (url.endsWith("/api/v1/public/appointments/t-bug10/cancel")) {
+        return mockJson({
+          cancelled_automatically: true,
+          estado: "CANCELADO",
+          handoff_created: false,
+          handoff_session_id: null,
+          detail: "Turno cancelado automáticamente y horario liberado (RN-06).",
+        });
+      }
+      return mockJson([]);
+    });
+
+    render(<AppWithRouter initialEntries={["/reservar"]} />);
+
+    // BUG-09: Rejects overly long DNI (> 20 digits) in Step 1
+    fireEvent.change(screen.getByLabelText(/DNI/i), { target: { value: "1".repeat(25) } });
+    fireEvent.change(screen.getByLabelText(/Nombre y Apellido/i), { target: { value: "María López" } });
+    fireEvent.change(screen.getByLabelText(/Teléfono WhatsApp/i), { target: { value: "+5491155550101" } });
+    fireEvent.click(screen.getByRole("button", { name: /Continuar/i }));
+    expect(screen.getByText(/entre 6 y 20 dígitos/i)).toBeInTheDocument();
+
+    // Fix DNI and reach Step 3
+    fireEvent.change(screen.getByLabelText(/DNI/i), { target: { value: "28451990" } });
+    fireEvent.click(screen.getByRole("button", { name: /Continuar/i }));
+    await waitFor(() => expect(screen.getByRole("button", { name: /Ver Horarios Disponibles/i })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: /Ver Horarios Disponibles/i }));
+
+    // BUG-09 & BUG-16: 422 error on /hold is localized and NOT cleared by loadSlots
+    await waitFor(() => expect(screen.getByRole("button", { name: /Dr\. Martín Gómez/i })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: /Dr\. Martín Gómez/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/no puede superar los 120 caracteres/i)).toBeInTheDocument();
+    });
+
+    // Retry hold -> Step 4 -> Step 5 -> Cancel updates header (BUG-10)
+    fireEvent.click(screen.getByRole("button", { name: /Dr\. Martín Gómez/i }));
+    await waitFor(() => expect(screen.getByRole("button", { name: /Omitir y Confirmar Turno/i })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: /Omitir y Confirmar Turno/i }));
+    await waitFor(() => expect(screen.getByText(/¡Turno confirmado correctamente!/i)).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole("button", { name: /Cancelar este turno/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Turno cancelado y horario liberado/i)).toBeInTheDocument();
+      expect(screen.queryByText(/¡Turno confirmado correctamente!/i)).not.toBeInTheDocument();
+    });
+  });
+
+  it("BUG-11, BUG-15 & BUG-19: resets WA meta on phone change, searches partial DNI with q, and clears Admin tab errors", async () => {
+    // 1. BUG-11: WhatsApp simulator clears lastMeta/quick_options on phone change
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.includes("/api/v1/whatsapp/simulator/message") && init?.method === "POST") {
+        return mockJson({
+          id_sesion: "s1",
+          telefono_whatsapp: "+5491155550101",
+          modo_actual: "HANDOFF_RECEPCION",
+          motor_configurado: "REGLAS",
+          modo_operacion: "HIBRIDO",
+          estado_ticket: "ABIERTO",
+          respuesta: "Derivado a recepción.",
+          quick_options: ["1 - Reservar turno"],
+          handoff_triggered: true,
+          guardrail_triggered: true,
+          fallback_triggered: false,
+          paciente_id: "p1",
+          paciente_nombre: "María López",
+          llm_usage: null,
+        });
+      }
+      if (url.includes("/api/v1/whatsapp/simulator/session")) {
+        if (url.includes("55550101")) {
+          return mockJson({
+            id_sesion: "s1",
+            id_paciente: "p1",
+            paciente_dni: "28451990",
+            paciente_nombre: "María López",
+            telefono_whatsapp: "+5491155550101",
+            modo_actual: "HANDOFF_RECEPCION",
+            estado_ticket: "ABIERTO",
+            es_alerta_cancelacion_tardia: false,
+            id_recepcionista_asignado: null,
+            recepcionista_nombre: null,
+            resumen_contexto: { mensajes: [{ sender: "bot", text: "Derivado a recepción." }] },
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          });
+        }
+        return mockJson(null);
+      }
+      return mockJson([]);
+    });
+
+    const { unmount } = render(<AppWithRouter initialEntries={["/whatsapp-sim"]} />);
+    fireEvent.change(screen.getByPlaceholderText(/Escribí un mensaje como paciente/i), {
+      target: { value: "Tengo fiebre" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Enviar/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Sesión: HANDOFF_RECEPCION/i)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "1 - Reservar turno" })).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByLabelText(/Número WhatsApp del paciente/i), {
+      target: { value: "+5491155559999" },
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByText(/Sesión: HANDOFF_RECEPCION/i)).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "1 - Reservar turno" })).not.toBeInTheDocument();
+    });
+    unmount();
+
+    // 2. BUG-15: Partial DNI search sends `q=` instead of exact `dni=`
+    window.sessionStorage.setItem("turnosmed-access-token", "tok-rec-search");
+    window.sessionStorage.setItem("turnosmed-user", JSON.stringify(RECEPCION_USER));
+    const patientUrls: string[] = [];
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/auth/me")) return mockJson(RECEPCION_USER);
+      if (url.endsWith("/api/v1/auth/session-status")) {
+        return mockJson({
+          authenticated: true,
+          idle_seconds: 5,
+          remaining_seconds: 1795,
+          timeout_minutes: 30,
+          warning_minutes: 28,
+          warning_active: false,
+          ultima_actividad: new Date().toISOString(),
+        });
+      }
+      if (url.includes("/api/v1/patients")) {
+        patientUrls.push(url);
+        return mockJson([]);
+      }
+      return mockJson([]);
+    });
+
+    const dirView = render(<AppWithRouter initialEntries={["/recepcion/pacientes"]} />);
+    await waitFor(() => expect(screen.getByPlaceholderText(/DNI/i)).toBeInTheDocument());
+    fireEvent.change(screen.getByPlaceholderText(/DNI/i), { target: { value: "2845" } });
+    fireEvent.click(screen.getByRole("button", { name: /Buscar/i }));
+    await waitFor(() => {
+      expect(patientUrls.some((u) => u.includes("q=2845") && !u.includes("dni=2845"))).toBe(true);
+    });
+    dirView.unmount();
+
+    // 3. BUG-19: Switching tabs in AdminUsersView clears previous form errors
+    window.sessionStorage.setItem("turnosmed-access-token", "tok-admin-tab");
+    window.sessionStorage.setItem("turnosmed-user", JSON.stringify(ADMIN_USER));
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/auth/me")) return mockJson(ADMIN_USER);
+      if (url.endsWith("/api/v1/auth/session-status")) {
+        return mockJson({
+          authenticated: true,
+          idle_seconds: 5,
+          remaining_seconds: 1795,
+          timeout_minutes: 30,
+          warning_minutes: 28,
+          warning_active: false,
+          ultima_actividad: new Date().toISOString(),
+        });
+      }
+      if (url.endsWith("/api/v1/admin/users") && init?.method === "POST") {
+        return mockJson({ detail: "La contraseña debe incluir al menos una letra mayúscula." }, 400);
+      }
+      return mockJson([]);
+    });
+
+    render(<AppWithRouter initialEntries={["/admin/usuarios"]} />);
+    await waitFor(() => expect(screen.getByRole("button", { name: /Nuevo Usuario/i })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: /Nuevo Usuario/i }));
+    fireEvent.change(screen.getByPlaceholderText(/Mayúscula, minúscula y número/i), { target: { value: "abcdefgh" } });
+    fireEvent.change(screen.getByPlaceholderText(/MN-145820/i), { target: { value: "MN-999999" } });
+    const textInputs = document.querySelectorAll("form input");
+    fireEvent.change(textInputs[0]!, { target: { value: "Dr. Prueba" } });
+    fireEvent.change(textInputs[1]!, { target: { value: "dr.prueba@turnosmed.local" } });
+    fireEvent.click(screen.getByRole("button", { name: /Crear Usuario/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/al menos una letra mayúscula/i)).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Especialidades y Agendas Base/i }));
+    expect(screen.queryByText(/al menos una letra mayúscula/i)).not.toBeInTheDocument();
+  });
+
+  it("BUG-07, BUG-16, BUG-17 & BUG-18: dynamic ABAC badges, handoff 1000-char counter, mobile agenda cards and HCE fecha_aproximada", async () => {
+    // 1. BUG-07: Dynamic ABAC RoleBadge updates on toggle without hardcoded suffixes
+    window.sessionStorage.setItem("turnosmed-access-token", "tok-admin-bug07");
+    window.sessionStorage.setItem("turnosmed-user", JSON.stringify(ADMIN_USER));
+    const cleanRecep = { ...RECEPCION_USER, nombre_completo: "Ana Gómez", permiso_hce_especial: false };
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/auth/me")) return mockJson(ADMIN_USER);
+      if (url.endsWith("/api/v1/auth/session-status")) {
+        return mockJson({
+          authenticated: true,
+          idle_seconds: 5,
+          remaining_seconds: 1795,
+          timeout_minutes: 30,
+          warning_minutes: 28,
+          warning_active: false,
+          ultima_actividad: new Date().toISOString(),
+        });
+      }
+      if (url.endsWith("/api/v1/admin/users")) return mockJson([ADMIN_USER, cleanRecep]);
+      if (url.includes(`/api/v1/admin/users/${cleanRecep.id_usuario}`) && init?.method === "PATCH") {
+        return mockJson({ ...cleanRecep, permiso_hce_especial: true });
+      }
+      return mockJson([]);
+    });
+
+    const adminView = render(<AppWithRouter initialEntries={["/admin/usuarios"]} />);
+    await waitFor(() => expect(screen.getByText("Ana Gómez")).toBeInTheDocument());
+    expect(screen.getByText("Sin acceso HCE")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Sin acceso HCE" }));
+    await waitFor(() => {
+      expect(screen.getByText("Lectura HCE Activa")).toBeInTheDocument();
+      expect(screen.getByText("RECEPCIONISTA · HCE")).toBeInTheDocument();
+    });
+    adminView.unmount();
+
+    // 2. BUG-16: Handoff reply input enforces maxLength=1000 and shows live character counter
+    window.sessionStorage.setItem("turnosmed-access-token", "tok-rec-bug16");
+    window.sessionStorage.setItem("turnosmed-user", JSON.stringify(cleanRecep));
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/auth/me")) return mockJson(cleanRecep);
+      if (url.endsWith("/api/v1/auth/session-status")) {
+        return mockJson({
+          authenticated: true,
+          idle_seconds: 5,
+          remaining_seconds: 1795,
+          timeout_minutes: 30,
+          warning_minutes: 28,
+          warning_active: false,
+          ultima_actividad: new Date().toISOString(),
+        });
+      }
+      if (url.includes("/api/v1/handoff/tickets")) {
+        return mockJson([
+          {
+            id_sesion: "h-1",
+            id_paciente: "p1",
+            paciente_dni: "28451990",
+            paciente_nombre: "María López",
+            telefono_whatsapp: "+5491155550101",
+            modo_actual: "HANDOFF_RECEPCION",
+            estado_ticket: "EN_ATENCION",
+            es_alerta_cancelacion_tardia: false,
+            id_recepcionista_asignado: cleanRecep.id_usuario,
+            recepcionista_nombre: "Ana Gómez",
+            resumen_contexto: { motivo: "Consulta", mensajes: [{ sender: "paciente", text: "Hola" }] },
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          },
+        ]);
+      }
+      return mockJson([]);
+    });
+
+    const handoffView = render(<AppWithRouter initialEntries={["/recepcion/derivaciones"]} />);
+    await waitFor(() =>
+      expect(screen.getByPlaceholderText(/Escribí una respuesta al paciente por WhatsApp/i)).toBeInTheDocument()
+    );
+    const replyInput = screen.getByPlaceholderText(/Escribí una respuesta al paciente por WhatsApp/i) as HTMLInputElement;
+    expect(replyInput.maxLength).toBe(1000);
+    fireEvent.change(replyInput, { target: { value: "Hola María" } });
+    expect(screen.getByText("10/1000 caracteres")).toBeInTheDocument();
+    handoffView.unmount();
+
+    // 3. BUG-17: Mobile cards (md:hidden) render alongside desktop table in /medico/agenda
+    window.sessionStorage.setItem("turnosmed-access-token", "tok-med-bug17");
+    window.sessionStorage.setItem("turnosmed-user", JSON.stringify(MEDICO_USER));
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/auth/me")) return mockJson(MEDICO_USER);
+      if (url.endsWith("/api/v1/auth/session-status")) {
+        return mockJson({
+          authenticated: true,
+          idle_seconds: 5,
+          remaining_seconds: 1795,
+          timeout_minutes: 30,
+          warning_minutes: 28,
+          warning_active: false,
+          ultima_actividad: new Date().toISOString(),
+        });
+      }
+      if (url.includes("/api/v1/appointments")) {
+        return mockJson([
+          {
+            id_turno: "t-mob-1",
+            id_paciente: "p1",
+            paciente_dni: "28451990",
+            paciente_nombre: "María López",
+            id_profesional: MEDICO_USER.id_usuario,
+            profesional_nombre: MEDICO_USER.nombre_completo,
+            id_especialidad: "esp-1",
+            especialidad_nombre: "Cardiología",
+            fecha_hora_inicio: new Date().toISOString(),
+            duracion_minutos: 30,
+            es_sobreturno: false,
+            canal_origen: "WEB",
+            estado: "EN_ATENCION",
+            hora_llegada_sala: null,
+            bloqueo_expira_en: null,
+            observaciones: null,
+            adjuntos_count: 0,
+          },
+        ]);
+      }
+      if (url.includes("/api/v1/waiting-room")) {
+        return mockJson({ fecha: "2026-12-10", en_sala_de_espera: [], en_atencion: [] });
+      }
+      return mockJson([]);
+    });
+
+    const agendaView = render(<AppWithRouter initialEntries={["/medico/agenda"]} />);
+    await waitFor(() => {
+      const articles = document.querySelectorAll("article");
+      expect(articles.length).toBeGreaterThanOrEqual(1);
+      expect(screen.getAllByRole("button", { name: /Finalizar/i }).length).toBeGreaterThanOrEqual(2);
+    });
+    agendaView.unmount();
+
+    // 4. BUG-18: Antecedentes fecha_aproximada surfaces backend validation error cleanly
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/auth/me")) return mockJson(MEDICO_USER);
+      if (url.endsWith("/api/v1/auth/session-status")) {
+        return mockJson({
+          authenticated: true,
+          idle_seconds: 5,
+          remaining_seconds: 1795,
+          timeout_minutes: 30,
+          warning_minutes: 28,
+          warning_active: false,
+          ultima_actividad: new Date().toISOString(),
+        });
+      }
+      if (url.includes("/api/v1/clinical/patients/p1/hce")) {
+        return mockJson({
+          solo_lectura: false,
+          paciente: { id_paciente: "p1", dni: "28451990", nombre_completo: "María López", obra_social_prepaga: "OSDE", nro_afiliado: "1" },
+          tiene_alergia_grave: false,
+          banner_alergias: [],
+          alergias: [],
+          antecedentes: [],
+          medicacion_habitual: [],
+          borradores_pendientes: [],
+          evoluciones: [],
+          adjuntos_clinicos: [],
+        });
+      }
+      if (url.endsWith("/api/v1/clinical/patients/p1/antecedents") && init?.method === "POST") {
+        return mockJson(
+          { detail: [{ msg: "Value error, La fecha aproximada ingresada no existe en el calendario." }] },
+          422
+        );
+      }
+      return mockJson([]);
+    });
+
+    render(<AppWithRouter initialEntries={["/medico/hce/p1"]} />);
+    await waitFor(() => expect(screen.getByRole("button", { name: /Antecedentes/i })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: /Antecedentes/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Registrar$/i }));
+
+    const fechaInput = screen.getByPlaceholderText(/Fecha aprox\./i) as HTMLInputElement;
+    expect(fechaInput.maxLength).toBe(20);
+    fireEvent.change(screen.getByPlaceholderText(/Descripción del antecedente/i), {
+      target: { value: "Hipertensión QA" },
+    });
+    fireEvent.change(fechaInput, { target: { value: "99/99/2099" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Guardar$/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/no existe en el calendario/i)).toBeInTheDocument();
+    });
+  });
+
+  it("renders ADMIN Métricas y Servidor dashboard in sidebar with tokens, server resources and reset flow", async () => {
+    window.sessionStorage.setItem("turnosmed-access-token", "tok-admin");
+    window.sessionStorage.setItem("turnosmed-user", JSON.stringify(ADMIN_USER));
+
+    let resetCalled = false;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/auth/me")) return mockJson(ADMIN_USER);
+      if (url.endsWith("/api/v1/auth/session-status")) {
+        return mockJson({
+          timeout_inactividad_min: 30,
+          warning_inactividad_min: 28,
+          elapsed_seconds: 60,
+          remaining_seconds: 1740,
+          warning_active: false,
+          expired: false,
+        });
+      }
+      if (url.includes("/api/v1/admin/telemetry/reset") && init?.method === "POST") {
+        resetCalled = true;
+        return mockJson({
+          detail: "Contadores de telemetría en memoria reiniciados correctamente.",
+          reset_at: "2026-12-11T12:00:00Z",
+        });
+      }
+      if (url.includes("/api/v1/admin/telemetry")) {
+        return mockJson({
+          metrics: {
+            started_at: "2026-12-11T10:00:00Z",
+            uptime_seconds: 7200,
+            http: {
+              total_requests: resetCalled ? 0 : 128,
+              error_requests: resetCalled ? 0 : 4,
+              rate_limited_requests: 1,
+              requests_per_minute: 18,
+              status_classes: { "2xx": 124, "4xx": 4 },
+              status_codes: { "200": 124, "403": 3, "429": 1 },
+              latency: { avg_ms: 24.5, min_ms: 2.1, max_ms: 140.2, p95_ms: 68.4 },
+              top_endpoints: [
+                {
+                  method: "GET",
+                  path: "/api/v1/admin/telemetry",
+                  count: 42,
+                  error_count: 0,
+                  avg_latency_ms: 15.2,
+                  max_latency_ms: 44.0,
+                },
+              ],
+            },
+            llm: {
+              total_calls: resetCalled ? 0 : 12,
+              error_calls: 0,
+              guardrail_blocks: 2,
+              fallback_triggers: 1,
+              prompt_tokens: resetCalled ? 0 : 3200,
+              completion_tokens: resetCalled ? 0 : 950,
+              total_tokens: resetCalled ? 0 : 4150,
+              avg_tokens_per_call: 345.8,
+              by_provider: { groq: 12 },
+              by_model: {
+                "llama-3.1-8b-instant": {
+                  calls: 12,
+                  prompt_tokens: 3200,
+                  completion_tokens: 950,
+                  total_tokens: 4150,
+                },
+              },
+              recent_calls: [
+                {
+                  timestamp: "2026-12-11T11:55:00Z",
+                  provider: "groq",
+                  model: "llama-3.1-8b-instant",
+                  prompt_tokens: 280,
+                  completion_tokens: 70,
+                  total_tokens: 350,
+                  latency_ms: 210.5,
+                  status: "ok",
+                  guardrail_triggered: false,
+                  fallback_triggered: false,
+                },
+              ],
+              latency: { avg_ms: 215.0, min_ms: 110.0, max_ms: 410.0, p95_ms: 390.0 },
+            },
+          },
+          server: {
+            hostname: "turnosmed-prod-01",
+            os: "Linux 6.6",
+            architecture: "x86_64",
+            python_version: "3.12.8",
+            pid: 42,
+            cpu_count: 4,
+            cpu_percent: 23.5,
+            process_cpu_seconds: 18.4,
+            load_avg: { "1m": 0.42, "5m": 0.35, "15m": 0.28 },
+            active_threads: 12,
+            memory: {
+              process_rss_mb: 148.5,
+              system_total_mb: 4096,
+              system_available_mb: 2560,
+              system_used_mb: 1536,
+              system_used_percent: 37.5,
+            },
+            disk: { total_gb: 80, used_gb: 24, free_gb: 56, used_percent: 30.0 },
+            db_pool: { pool_type: "QueuePool", size: 5, checked_in: 4, checked_out: 1, overflow: 0 },
+          },
+          dependencies: {
+            postgresql: { status: "ok", latency_ms: 4.2 },
+            object_storage: { status: "ok", latency_ms: 11.8 },
+          },
+          runtime: {
+            service: "TurnosMed API",
+            version: "1.0.0",
+            environment: "production",
+            demo_mode: false,
+            llm_provider: "groq",
+            llm_model: "llama-3.1-8b-instant",
+            rate_limit_per_ip_per_min: 120,
+            rate_limit_per_user_per_min: 180,
+            rate_limit_auth_per_ip_per_min: 20,
+          },
+          recent_events: [
+            {
+              timestamp: "2026-12-11T11:55:00Z",
+              event: "llm.inference",
+              request_id: "req-12345678",
+              ai_usage: {
+                provider: "groq",
+                model: "llama-3.1-8b-instant",
+                prompt_tokens: 280,
+                completion_tokens: 70,
+                latency_ms: 210.5,
+                status: "ok",
+              },
+            },
+          ],
+          privacy_notice: "Telemetría técnica sanitizada sin PII ni datos clínicos (Ley 25.326 / CA-03).",
+        });
+      }
+      return mockJson({});
+    });
+
+    render(<AppWithRouter initialEntries={["/admin/metricas"]} />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Métricas y Servidor")).toBeInTheDocument();
+      expect(screen.getByText(/Métricas del Sistema y Servidor/i)).toBeInTheDocument();
+      expect(screen.getByText(/Consumo de Tokens e Inferencia IA/i)).toBeInTheDocument();
+      expect(screen.getByText(/Uso del Servidor, Recursos e Infraestructura/i)).toBeInTheDocument();
+      expect(screen.getByText("23.5%")).toBeInTheDocument();
+      expect(screen.getByText("37.5%")).toBeInTheDocument();
+      expect(screen.getByText("llama-3.1-8b-instant")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Reiniciar contadores/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Sí, reiniciar/i }));
+
+    await waitFor(() => {
+      expect(resetCalled).toBe(true);
+      expect(
+        screen.getByText(/Contadores de telemetría en memoria reiniciados correctamente/i)
+      ).toBeInTheDocument();
+    });
+  });
+
+  it("blocks non-ADMIN roles from accessing /admin/metricas (CA-03)", async () => {
+    window.sessionStorage.setItem("turnosmed-access-token", "tok-recep");
+    window.sessionStorage.setItem("turnosmed-user", JSON.stringify(RECEPCION_USER));
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/auth/me")) return mockJson(RECEPCION_USER);
+      if (url.endsWith("/api/v1/auth/session-status")) {
+        return mockJson({
+          timeout_inactividad_min: 30,
+          warning_inactividad_min: 28,
+          elapsed_seconds: 10,
+          remaining_seconds: 1790,
+          warning_active: false,
+          expired: false,
+        });
+      }
+      return mockJson([]);
+    });
+
+    render(<AppWithRouter initialEntries={["/admin/metricas"]} />);
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Acceso Restringido por Segregación de Roles \(403 · CA-03\)/i)
+      ).toBeInTheDocument();
+    });
+  });
 });
