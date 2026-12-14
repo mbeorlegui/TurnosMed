@@ -16,6 +16,7 @@ import { ThemeProvider } from "./context/ThemeContext";
 import { apiListHandoffTickets } from "./lib/api";
 import { AdminAuditView } from "./modules/admin/AdminAuditView";
 import { AdminBotConfigView } from "./modules/admin/AdminBotConfigView";
+import { AdminMetricsDashboardView } from "./modules/admin/AdminMetricsDashboardView";
 import { AdminSecurityBackupsView } from "./modules/admin/AdminSecurityBackupsView";
 import { AdminUsersView } from "./modules/admin/AdminUsersView";
 import { AuthPage, homeRouteForUser } from "./modules/auth/AuthPage";
@@ -196,6 +197,14 @@ export function AppRoutes() {
       />
 
       {/* Technical Admin Console — Strictly Zero Patients/HCE (Design.md §9.3 / CA-03) */}
+      <Route
+        path="/admin/metricas"
+        element={
+          <ProtectedRoleShell allowedRoles={["ADMIN"]}>
+            {() => <AdminMetricsDashboardView />}
+          </ProtectedRoleShell>
+        }
+      />
       <Route
         path="/admin/usuarios"
         element={

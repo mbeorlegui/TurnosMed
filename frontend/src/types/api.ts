@@ -101,10 +101,140 @@ export interface AuditEntryAdminResponse {
   metadata: Record<string, unknown>;
 }
 
+export interface TelemetryLatencySummary {
+  avg_ms: number;
+  min_ms: number;
+  max_ms: number;
+  p95_ms: number;
+}
+
+export interface TelemetryEndpointStat {
+  method: string;
+  path: string;
+  count: number;
+  error_count: number;
+  avg_latency_ms: number;
+  max_latency_ms: number;
+}
+
+export interface TelemetryLlmModelStat {
+  calls: number;
+  prompt_tokens: number;
+  completion_tokens: number;
+  total_tokens: number;
+}
+
+export interface TelemetryLlmRecentCall {
+  timestamp: string;
+  provider: string;
+  model: string;
+  prompt_tokens: number;
+  completion_tokens: number;
+  total_tokens: number;
+  latency_ms: number;
+  status: string;
+  guardrail_triggered: boolean;
+  fallback_triggered: boolean;
+}
+
+export interface TelemetryMetricsSnapshot {
+  started_at?: string;
+  uptime_seconds?: number;
+  http?: {
+    total_requests?: number;
+    error_requests?: number;
+    rate_limited_requests?: number;
+    requests_per_minute?: number;
+    status_classes?: Record<string, number>;
+    status_codes?: Record<string, number>;
+    latency?: TelemetryLatencySummary;
+    top_endpoints?: TelemetryEndpointStat[];
+  };
+  llm?: {
+    total_calls?: number;
+    error_calls?: number;
+    guardrail_blocks?: number;
+    fallback_triggers?: number;
+    prompt_tokens?: number;
+    completion_tokens?: number;
+    total_tokens?: number;
+    avg_tokens_per_call?: number;
+    by_provider?: Record<string, number>;
+    by_model?: Record<string, TelemetryLlmModelStat>;
+    recent_calls?: TelemetryLlmRecentCall[];
+    latency?: TelemetryLatencySummary;
+  };
+}
+
+export interface ServerMetricsSnapshot {
+  hostname?: string;
+  os?: string;
+  architecture?: string;
+  python_version?: string;
+  pid?: number;
+  cpu_count?: number;
+  cpu_percent?: number | null;
+  process_cpu_seconds?: number;
+  load_avg?: { "1m": number; "5m": number; "15m": number } | null;
+  active_threads?: number;
+  memory?: {
+    process_rss_mb?: number | null;
+    system_total_mb?: number | null;
+    system_available_mb?: number | null;
+    system_used_mb?: number | null;
+    system_used_percent?: number | null;
+  };
+  disk?: {
+    total_gb?: number | null;
+    used_gb?: number | null;
+    free_gb?: number | null;
+    used_percent?: number | null;
+  };
+  db_pool?: {
+    pool_type?: string;
+    size?: number | null;
+    checked_in?: number | null;
+    checked_out?: number | null;
+    overflow?: number | null;
+  };
+}
+
+export interface DependencyHealthStatus {
+  status?: string;
+  latency_ms?: number;
+  error?: string;
+  endpoint?: string;
+  bucket?: string;
+  [key: string]: unknown;
+}
+
+export interface RuntimeMetricsSnapshot {
+  service?: string;
+  version?: string;
+  environment?: string;
+  demo_mode?: boolean;
+  llm_provider?: string;
+  llm_model?: string;
+  rate_limit_per_ip_per_min?: number;
+  rate_limit_per_user_per_min?: number;
+  rate_limit_auth_per_ip_per_min?: number;
+}
+
 export interface AdminTelemetryResponse {
-  metrics: Record<string, unknown>;
+  metrics: TelemetryMetricsSnapshot;
+  server?: ServerMetricsSnapshot;
+  dependencies?: {
+    postgresql?: DependencyHealthStatus;
+    object_storage?: DependencyHealthStatus;
+  };
+  runtime?: RuntimeMetricsSnapshot;
   recent_events: Array<Record<string, unknown>>;
   privacy_notice: string;
+}
+
+export interface AdminTelemetryResetResponse {
+  detail: string;
+  reset_at: string;
 }
 
 export interface RecoveryKeyStatusResponse {
