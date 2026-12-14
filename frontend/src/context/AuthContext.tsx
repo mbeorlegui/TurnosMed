@@ -74,7 +74,9 @@ function readStoredUser(): UserPublic | null {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(readStoredToken);
   const [user, setUser] = useState<UserPublic | null>(readStoredUser);
-  const [bootstrapping, setBootstrapping] = useState<boolean>(() => Boolean(readStoredToken()));
+  const [bootstrapping, setBootstrapping] = useState<boolean>(
+    () => Boolean(readStoredToken()) && !readStoredUser()
+  );
   const [timeoutMinutes, setTimeoutMinutes] = useState(30);
   const [warningMinutes, setWarningMinutes] = useState(28);
   const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);

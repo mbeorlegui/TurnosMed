@@ -79,14 +79,6 @@ const AdminAuditView = lazy(() =>
   }))
 );
 
-function RouteLoadingFallback() {
-  return (
-    <div className="mx-auto min-h-[60vh] max-w-4xl p-8">
-      <PanelSkeleton lines={6} />
-    </div>
-  );
-}
-
 function ForbiddenRoleView() {
   const { user } = useAuth();
   const home = user ? homeRouteForUser(user) : "/login";
@@ -166,18 +158,12 @@ function ProtectedRoleShell({
     (!requireHceRead || user.rol === "MEDICO" || user.permiso_hce_especial);
 
   return (
-    <Suspense fallback={<RouteLoadingFallback />}>
+    <Suspense fallback={<div className="min-h-screen bg-clinical-surface dark:bg-slate-950" />}>
       <AppShell
         pendingHandoffCount={pendingHandoff}
         onPatientCreated={() => setRefreshSignal((s) => s + 1)}
       >
-        {allowed ? (
-          <Suspense fallback={<RouteLoadingFallback />}>
-            {children({ refreshSignal, setPendingHandoff })}
-          </Suspense>
-        ) : (
-          <ForbiddenRoleView />
-        )}
+        {allowed ? children({ refreshSignal, setPendingHandoff }) : <ForbiddenRoleView />}
       </AppShell>
     </Suspense>
   );

@@ -20,8 +20,10 @@ function inlineCssAndPreloadRoutesPlugin(): Plugin {
         return;
       }
       let html = htmlAsset.source;
-      const routeChunks: Record<string, string> = {};
+      const routeChunks: Record<string, string[]> = {};
       let iconsChunk = "";
+      let appShellChunk = "";
+      const namedChunks: Record<string, string> = {};
 
       for (const [fileName, chunk] of Object.entries(bundle)) {
         if (fileName.endsWith(".css") && chunk.type === "asset" && typeof chunk.source === "string") {
@@ -35,17 +37,28 @@ function inlineCssAndPreloadRoutesPlugin(): Plugin {
             delete bundle[fileName];
           }
         } else if (chunk.type === "chunk") {
-          if (chunk.name === "AuthPage") routeChunks["/login"] = `/${fileName}`;
-          else if (chunk.name === "PublicBookingPage") routeChunks["/reservar"] = `/${fileName}`;
-          else if (chunk.name === "WhatsAppSimulatorPage") routeChunks["/whatsapp-sim"] = `/${fileName}`;
-          else if (chunk.name === "icons-vendor") iconsChunk = `/${fileName}`;
+          namedChunks[chunk.name] = `/${fileName}`;
+          if (chunk.name === "icons-vendor") iconsChunk = `/${fileName}`;
+          else if (chunk.name === "AppShell") appShellChunk = `/${fileName}`;
         }
+      }
+
+      if (namedChunks.AuthPage) routeChunks["/login"] = [namedChunks.AuthPage];
+      if (namedChunks.PublicBookingPage) routeChunks["/reservar"] = [namedChunks.PublicBookingPage];
+      if (namedChunks.WhatsAppSimulatorPage)
+        routeChunks["/whatsapp-sim"] = [namedChunks.WhatsAppSimulatorPage];
+      if (namedChunks.AdminMetricsDashboardView)
+        routeChunks["/admin/metricas"] = [appShellChunk, namedChunks.AdminMetricsDashboardView].filter(Boolean);
+      if (namedChunks.ReceptionAgendaView) {
+        const agendaChunks = [appShellChunk, namedChunks.ReceptionAgendaView].filter(Boolean);
+        routeChunks["/recepcion/agenda"] = agendaChunks;
+        routeChunks["/medico/agenda"] = agendaChunks;
       }
 
       if (Object.keys(routeChunks).length > 0) {
         const preloadScript = `<script>(function(){var p=location.pathname;var m=${JSON.stringify(
           routeChunks
-        )};var c=m[p]||(p==="/"?m["/login"]:"");var h=document.head;var add=function(u){if(!u)return;var l=document.createElement("link");l.rel="modulepreload";l.crossOrigin="";l.href=u;h.appendChild(l);};add(c);if(c)add(${JSON.stringify(
+        )};var list=m[p]||(p==="/"?m["/login"]:null);if(!list)return;var h=document.head;var add=function(u){if(!u)return;var l=document.createElement("link");l.rel="modulepreload";l.crossOrigin="";l.href=u;h.appendChild(l);};for(var i=0;i<list.length;i++)add(list[i]);add(${JSON.stringify(
           iconsChunk
         )});})();</script>`;
         html = html.replace("</head>", `${preloadScript}\n  </head>`);
