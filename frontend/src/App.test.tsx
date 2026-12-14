@@ -717,4 +717,197 @@ describe("TurnosMed Frontend Phase 8 (RBAC, 2FA, HCE Banner, Portal TTL & Dark M
       expect(screen.getByText(/BORRADOR_PENDIENTE \(H-01\)/i)).toBeInTheDocument();
     });
   });
+
+  it("renders ADMIN Métricas y Servidor dashboard in sidebar with tokens, server resources and reset flow", async () => {
+    window.sessionStorage.setItem("turnosmed-access-token", "tok-admin");
+    window.sessionStorage.setItem("turnosmed-user", JSON.stringify(ADMIN_USER));
+
+    let resetCalled = false;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/auth/me")) return mockJson(ADMIN_USER);
+      if (url.endsWith("/api/v1/auth/session-status")) {
+        return mockJson({
+          timeout_inactividad_min: 30,
+          warning_inactividad_min: 28,
+          elapsed_seconds: 60,
+          remaining_seconds: 1740,
+          warning_active: false,
+          expired: false,
+        });
+      }
+      if (url.includes("/api/v1/admin/telemetry/reset") && init?.method === "POST") {
+        resetCalled = true;
+        return mockJson({
+          detail: "Contadores de telemetría en memoria reiniciados correctamente.",
+          reset_at: "2026-12-11T12:00:00Z",
+        });
+      }
+      if (url.includes("/api/v1/admin/telemetry")) {
+        return mockJson({
+          metrics: {
+            started_at: "2026-12-11T10:00:00Z",
+            uptime_seconds: 7200,
+            http: {
+              total_requests: resetCalled ? 0 : 128,
+              error_requests: resetCalled ? 0 : 4,
+              rate_limited_requests: 1,
+              requests_per_minute: 18,
+              status_classes: { "2xx": 124, "4xx": 4 },
+              status_codes: { "200": 124, "403": 3, "429": 1 },
+              latency: { avg_ms: 24.5, min_ms: 2.1, max_ms: 140.2, p95_ms: 68.4 },
+              top_endpoints: [
+                {
+                  method: "GET",
+                  path: "/api/v1/admin/telemetry",
+                  count: 42,
+                  error_count: 0,
+                  avg_latency_ms: 15.2,
+                  max_latency_ms: 44.0,
+                },
+              ],
+            },
+            llm: {
+              total_calls: resetCalled ? 0 : 12,
+              error_calls: 0,
+              guardrail_blocks: 2,
+              fallback_triggers: 1,
+              prompt_tokens: resetCalled ? 0 : 3200,
+              completion_tokens: resetCalled ? 0 : 950,
+              total_tokens: resetCalled ? 0 : 4150,
+              avg_tokens_per_call: 345.8,
+              by_provider: { groq: 12 },
+              by_model: {
+                "llama-3.1-8b-instant": {
+                  calls: 12,
+                  prompt_tokens: 3200,
+                  completion_tokens: 950,
+                  total_tokens: 4150,
+                },
+              },
+              recent_calls: [
+                {
+                  timestamp: "2026-12-11T11:55:00Z",
+                  provider: "groq",
+                  model: "llama-3.1-8b-instant",
+                  prompt_tokens: 280,
+                  completion_tokens: 70,
+                  total_tokens: 350,
+                  latency_ms: 210.5,
+                  status: "ok",
+                  guardrail_triggered: false,
+                  fallback_triggered: false,
+                },
+              ],
+              latency: { avg_ms: 215.0, min_ms: 110.0, max_ms: 410.0, p95_ms: 390.0 },
+            },
+          },
+          server: {
+            hostname: "turnosmed-prod-01",
+            os: "Linux 6.6",
+            architecture: "x86_64",
+            python_version: "3.12.8",
+            pid: 42,
+            cpu_count: 4,
+            cpu_percent: 23.5,
+            process_cpu_seconds: 18.4,
+            load_avg: { "1m": 0.42, "5m": 0.35, "15m": 0.28 },
+            active_threads: 12,
+            memory: {
+              process_rss_mb: 148.5,
+              system_total_mb: 4096,
+              system_available_mb: 2560,
+              system_used_mb: 1536,
+              system_used_percent: 37.5,
+            },
+            disk: { total_gb: 80, used_gb: 24, free_gb: 56, used_percent: 30.0 },
+            db_pool: { pool_type: "QueuePool", size: 5, checked_in: 4, checked_out: 1, overflow: 0 },
+          },
+          dependencies: {
+            postgresql: { status: "ok", latency_ms: 4.2 },
+            object_storage: { status: "ok", latency_ms: 11.8 },
+          },
+          runtime: {
+            service: "TurnosMed API",
+            version: "1.0.0",
+            environment: "production",
+            demo_mode: false,
+            llm_provider: "groq",
+            llm_model: "llama-3.1-8b-instant",
+            rate_limit_per_ip_per_min: 120,
+            rate_limit_per_user_per_min: 180,
+            rate_limit_auth_per_ip_per_min: 20,
+          },
+          recent_events: [
+            {
+              timestamp: "2026-12-11T11:55:00Z",
+              event: "llm.inference",
+              request_id: "req-12345678",
+              ai_usage: {
+                provider: "groq",
+                model: "llama-3.1-8b-instant",
+                prompt_tokens: 280,
+                completion_tokens: 70,
+                latency_ms: 210.5,
+                status: "ok",
+              },
+            },
+          ],
+          privacy_notice: "Telemetría técnica sanitizada sin PII ni datos clínicos (Ley 25.326 / CA-03).",
+        });
+      }
+      return mockJson({});
+    });
+
+    render(<AppWithRouter initialEntries={["/admin/metricas"]} />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Métricas y Servidor")).toBeInTheDocument();
+      expect(screen.getByText(/Métricas del Sistema y Servidor/i)).toBeInTheDocument();
+      expect(screen.getByText(/Consumo de Tokens e Inferencia IA/i)).toBeInTheDocument();
+      expect(screen.getByText(/Uso del Servidor, Recursos e Infraestructura/i)).toBeInTheDocument();
+      expect(screen.getByText("23.5%")).toBeInTheDocument();
+      expect(screen.getByText("37.5%")).toBeInTheDocument();
+      expect(screen.getByText("llama-3.1-8b-instant")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Reiniciar contadores/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Sí, reiniciar/i }));
+
+    await waitFor(() => {
+      expect(resetCalled).toBe(true);
+      expect(
+        screen.getByText(/Contadores de telemetría en memoria reiniciados correctamente/i)
+      ).toBeInTheDocument();
+    });
+  });
+
+  it("blocks non-ADMIN roles from accessing /admin/metricas (CA-03)", async () => {
+    window.sessionStorage.setItem("turnosmed-access-token", "tok-recep");
+    window.sessionStorage.setItem("turnosmed-user", JSON.stringify(RECEPCION_USER));
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/api/v1/auth/me")) return mockJson(RECEPCION_USER);
+      if (url.endsWith("/api/v1/auth/session-status")) {
+        return mockJson({
+          timeout_inactividad_min: 30,
+          warning_inactividad_min: 28,
+          elapsed_seconds: 10,
+          remaining_seconds: 1790,
+          warning_active: false,
+          expired: false,
+        });
+      }
+      return mockJson([]);
+    });
+
+    render(<AppWithRouter initialEntries={["/admin/metricas"]} />);
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Acceso Restringido por Segregación de Roles \(403 · CA-03\)/i)
+      ).toBeInTheDocument();
+    });
+  });
 });
