@@ -568,7 +568,7 @@ export function PublicBookingPage() {
               <div className="flex justify-end pt-2">
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-2 rounded-lg bg-clinical-teal px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-800 dark:bg-teal-600"
+                  className="inline-flex items-center gap-2 rounded-lg bg-clinical-teal px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-800 dark:bg-teal-700"
                 >
                   Continuar
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -663,7 +663,7 @@ export function PublicBookingPage() {
                   type="button"
                   disabled={loadingCatalog || hasNoProfessionalsForSpecialty}
                   onClick={() => setStep(3)}
-                  className="inline-flex items-center gap-2 rounded-lg bg-clinical-teal px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-teal-600"
+                  className="inline-flex items-center gap-2 rounded-lg bg-clinical-teal px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-teal-700"
                 >
                   Ver Horarios Disponibles
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -807,7 +807,7 @@ export function PublicBookingPage() {
                       type="button"
                       disabled={confirming || ttlSeconds <= 0}
                       onClick={() => void handleFinalizeBooking(false)}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-clinical-teal px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50 dark:bg-teal-600"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-clinical-teal px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50 dark:bg-teal-700"
                     >
                       <Paperclip className="h-4 w-4" aria-hidden="true" />
                       {confirming ? "Subiendo y confirmando..." : "Subir Adjunto y Confirmar"}
@@ -914,7 +914,7 @@ export function PublicBookingPage() {
                 <button
                   type="button"
                   onClick={resetAll}
-                  className="rounded-lg bg-clinical-teal px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800 dark:bg-teal-600"
+                  className="rounded-lg bg-clinical-teal px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800 dark:bg-teal-700"
                 >
                   Reservar otro turno
                 </button>

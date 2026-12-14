@@ -907,7 +907,7 @@ export function AdminMetricsDashboardView() {
                       onClick={() => startTransition(() => setEventFilter(tab.key))}
                       className={`rounded-md px-2.5 py-1 font-semibold transition-colors ${
                         eventFilter === tab.key
-                          ? "bg-clinical-teal text-white dark:bg-teal-600"
+                          ? "bg-clinical-teal text-white dark:bg-teal-700"
                           : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
                       }`}
                     >
