@@ -120,7 +120,7 @@ def _seed_users(db: Session) -> dict[str, int]:
         {
             "id_usuario": RECEPCION_ID,
             "email": "recepcion@turnosmed.local",
-            "nombre_completo": "Ana Gómez (Recepción)",
+            "nombre_completo": "Ana Gómez",
             "rol": "RECEPCIONISTA",
             "numero_matricula": None,
             "permiso_hce_especial": False,
@@ -128,15 +128,24 @@ def _seed_users(db: Session) -> dict[str, int]:
         {
             "id_usuario": RECEPCION_HCE_ID,
             "email": "recepcion.hce@turnosmed.local",
-            "nombre_completo": "Lucas Medina (Autorizado HCE)",
+            "nombre_completo": "Lucas Medina",
             "rol": "RECEPCIONISTA",
             "numero_matricula": None,
             "permiso_hce_especial": True,
         },
     ]
 
+    legacy_names = {
+        "recepcion@turnosmed.local": "Ana Gómez (Recepción)",
+        "recepcion.hce@turnosmed.local": "Lucas Medina (Autorizado HCE)",
+    }
+
     for spec in users_spec:
         existing = db.scalar(select(UsuarioInterno).where(UsuarioInterno.email == spec["email"]))
+        if existing is not None:
+            if existing.nombre_completo == legacy_names.get(spec["email"]):
+                existing.nombre_completo = spec["nombre_completo"]
+                db.add(existing)
         if existing is None:
             pwd_hash = hash_password(DEFAULT_SEED_PASSWORD)
             user = UsuarioInterno(

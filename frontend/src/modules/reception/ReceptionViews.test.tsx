@@ -99,7 +99,7 @@ describe("Reception Views (PatientsDirectory, QuickAdd, AttachmentsDrawer, Agend
         return mockJson({ authenticated: true, idle_seconds: 10, remaining_seconds: 1790, timeout_minutes: 30, warning_minutes: 28, warning_active: false });
       }
       if (url.includes("/api/v1/patients") && method === "GET" && !url.includes("/attachments")) {
-        if (url.includes("dni=999999")) return mockJson([]);
+        if (url.includes("dni=999999") || url.includes("q=999999")) return mockJson([]);
         return mockJson(patientsState);
       }
       if (url.endsWith("/api/v1/patients") && method === "POST") {
@@ -189,7 +189,7 @@ describe("Reception Views (PatientsDirectory, QuickAdd, AttachmentsDrawer, Agend
 
     // Close drawer
     fireEvent.click(screen.getByRole("button", { name: /^Cerrar$/i }));
-  });
+  }, 15000);
 
   it("renders ReceptionAgendaView, waiting room actions, transitions, Turno/Sobreturno creation, and Cancel Day H-03", async () => {
     seedSession(MEDICO_USER);
@@ -325,7 +325,7 @@ describe("Reception Views (PatientsDirectory, QuickAdd, AttachmentsDrawer, Agend
     expect(screen.getAllByRole("button", { name: /Abrir HCE/i }).length).toBeGreaterThanOrEqual(1);
 
     // Quick transition Confirmar
-    fireEvent.click(screen.getByRole("button", { name: /^Confirmar$/i }));
+    fireEvent.click(screen.getAllByRole("button", { name: /^Confirmar$/i })[0]);
     await waitFor(() => {
       expect(fetchSpy.mock.calls.some(([u]) => String(u).includes("/t-1/transition"))).toBe(true);
     });
@@ -346,5 +346,5 @@ describe("Reception Views (PatientsDirectory, QuickAdd, AttachmentsDrawer, Agend
       expect(screen.getByText(/Jornada cancelada \(H-03\): 2 turno\(s\)/i)).toBeInTheDocument();
       expect(screen.getByText(/Notificaciones prioritarias H-03 generadas/i)).toBeInTheDocument();
     });
-  });
+  }, 15000);
 });

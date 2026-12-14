@@ -51,10 +51,9 @@ export function PatientsDirectoryView({ refreshSignal = 0 }: PatientsDirectoryVi
       setError(null);
       try {
         const cleaned = (searchText ?? query).trim();
-        const isDniSearch = /^\d{3,}$/.test(cleaned);
         const list = await apiListPatients(
           token,
-          cleaned ? (isDniSearch ? { dni: cleaned } : { q: cleaned }) : { limit: 100 }
+          cleaned ? { q: cleaned, limit: 100 } : { limit: 100 }
         );
         setPatients(list);
       } catch (err) {

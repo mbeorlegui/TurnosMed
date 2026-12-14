@@ -21,8 +21,8 @@ import type { UserPublic } from "../../types/api";
 type AuthStep = "LOGIN" | "2FA" | "PASSWORD_EXPIRED";
 
 const DEMO_ACCOUNTS = [
-  { label: "Recepción estándar", email: "recepcion@turnosmed.local", role: "Agenda, Sala y Handoff WA" },
-  { label: "Recepción + HCE (Lectura)", email: "recepcion.hce@turnosmed.local", role: "Permiso ABAC solo lectura" },
+  { label: "Ana Gómez · Recepción", email: "recepcion@turnosmed.local", role: "Recepcionista (permiso HCE configurable por Admin)" },
+  { label: "Lucas Medina · Recepción", email: "recepcion.hce@turnosmed.local", role: "Recepcionista (seed con Lectura HCE ABAC)" },
   { label: "Dr. Martín Gómez", email: "dr.gomez@turnosmed.local", role: "Médico · MN-114520 (HCE)" },
   { label: "Dra. Valeria Paz", email: "dra.paz@turnosmed.local", role: "Médico · MN-128904 (HCE)" },
   { label: "Administrador Técnico", email: "admin@turnosmed.local", role: "Configuración, Bot y Backups" },

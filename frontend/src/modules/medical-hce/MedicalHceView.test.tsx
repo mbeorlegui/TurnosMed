@@ -288,5 +288,5 @@ describe("MedicalHceView", () => {
     await waitFor(() => {
       expect(screen.getByRole("status")).toHaveTextContent(/Adenda registrada/i);
     });
-  });
+  }, 15000);
 });

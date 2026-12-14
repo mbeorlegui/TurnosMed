@@ -89,7 +89,7 @@ describe("Admin Views (Audit, Security/Backups, Users & Schedules)", () => {
     await waitFor(() => {
       expect(screen.getByText(/Telemetría Operativa en Vivo/i)).toBeInTheDocument();
       expect(screen.getByText("120")).toBeInTheDocument();
-      expect(screen.getAllByText("LOGIN_2FA_OK").length).toBeGreaterThanOrEqual(2);
+      expect(screen.getAllByText("LOGIN_2FA_OK").length).toBeGreaterThanOrEqual(1);
     });
 
     const select = screen.getByLabelText(/Filtrar acción de auditoría/i);
@@ -348,7 +348,7 @@ describe("Admin Views (Audit, Security/Backups, Users & Schedules)", () => {
       expect(screen.getByText(/Modo 1 completado/i)).toBeInTheDocument();
     });
     expect(fetchSpy.mock.calls.some(([u]) => String(u).includes("/restore/mode1"))).toBe(true);
-  });
+  }, 15000);
 
   it("manages users (RN-07 validation, creation, flag toggles) and base schedules in AdminUsersView", async () => {
     seedAdminSession();

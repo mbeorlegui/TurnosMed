@@ -41,4 +41,9 @@ if (typeof window !== "undefined") {
       Object.defineProperty(globalThis, prop, { value: polyfill, configurable: true, writable: true });
     }
   }
+  Object.defineProperty(window, "scrollTo", {
+    value: () => {},
+    configurable: true,
+    writable: true,
+  });
 }
