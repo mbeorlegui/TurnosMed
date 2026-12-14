@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { startTransition, useCallback, useEffect, useMemo, useState } from "react";
 import {
   Activity,
   AlertCircle,
@@ -97,8 +97,10 @@ export function AdminMetricsDashboardView() {
       setError(null);
       try {
         const res = await apiAdminTelemetry(token, 50);
-        setData(res);
-        setLastUpdated(new Date().toISOString());
+        startTransition(() => {
+          setData(res);
+          setLastUpdated(new Date().toISOString());
+        });
       } catch (err) {
         setError(err instanceof Error ? err.message : "No se pudieron cargar las métricas del sistema.");
       } finally {
@@ -116,6 +118,7 @@ export function AdminMetricsDashboardView() {
   useEffect(() => {
     if (!autoRefresh) return;
     const id = window.setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
       void loadTelemetry(true);
     }, 10_000);
     return () => window.clearInterval(id);
@@ -544,7 +547,7 @@ export function AdminMetricsDashboardView() {
             </section>
 
             {/* ROW 2: SERVER RESOURCES & DEPENDENCIES */}
-            <section className="rounded-xl border border-clinical-border bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+            <section className="cv-auto-section rounded-xl border border-clinical-border bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-clinical-border pb-3 dark:border-slate-800">
                 <div className="flex items-center gap-2">
                   <Server className="h-4 w-4 text-clinical-teal dark:text-teal-400" aria-hidden="true" />
@@ -575,8 +578,8 @@ export function AdminMetricsDashboardView() {
                   </div>
                   <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
                     <div
-                      className={`h-full transition-all ${usageBarColor(server?.cpu_percent)}`}
-                      style={{ width: `${Math.min(100, server?.cpu_percent ?? 0)}%` }}
+                      className={`h-full w-full origin-left transition-transform duration-300 ${usageBarColor(server?.cpu_percent)}`}
+                      style={{ transform: `scaleX(${Math.min(1, Math.max(0, (server?.cpu_percent ?? 0) / 100))})` }}
                     />
                   </div>
                   <div className="mt-2.5 space-y-1 text-[11px] font-mono tabular-nums text-slate-600 dark:text-slate-400">
@@ -611,8 +614,8 @@ export function AdminMetricsDashboardView() {
                   </div>
                   <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
                     <div
-                      className={`h-full transition-all ${usageBarColor(server?.memory?.system_used_percent)}`}
-                      style={{ width: `${Math.min(100, server?.memory?.system_used_percent ?? 0)}%` }}
+                      className={`h-full w-full origin-left transition-transform duration-300 ${usageBarColor(server?.memory?.system_used_percent)}`}
+                      style={{ transform: `scaleX(${Math.min(1, Math.max(0, (server?.memory?.system_used_percent ?? 0) / 100))})` }}
                     />
                   </div>
                   <div className="mt-2.5 space-y-1 text-[11px] font-mono tabular-nums text-slate-600 dark:text-slate-400">
@@ -642,8 +645,8 @@ export function AdminMetricsDashboardView() {
                   </div>
                   <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
                     <div
-                      className={`h-full transition-all ${usageBarColor(server?.disk?.used_percent)}`}
-                      style={{ width: `${Math.min(100, server?.disk?.used_percent ?? 0)}%` }}
+                      className={`h-full w-full origin-left transition-transform duration-300 ${usageBarColor(server?.disk?.used_percent)}`}
+                      style={{ transform: `scaleX(${Math.min(1, Math.max(0, (server?.disk?.used_percent ?? 0) / 100))})` }}
                     />
                   </div>
                   <div className="mt-2.5 space-y-1 text-[11px] font-mono tabular-nums text-slate-600 dark:text-slate-400">
@@ -730,7 +733,7 @@ export function AdminMetricsDashboardView() {
             </section>
 
             {/* ROW 3: HTTP TRAFFIC & TOP ENDPOINTS */}
-            <section className="rounded-xl border border-clinical-border bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+            <section className="cv-auto-section rounded-xl border border-clinical-border bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-clinical-border pb-3 dark:border-slate-800">
                 <div className="flex items-center gap-2">
                   <Activity className="h-4 w-4 text-clinical-teal dark:text-teal-400" aria-hidden="true" />
@@ -883,7 +886,7 @@ export function AdminMetricsDashboardView() {
             </section>
 
             {/* ROW 4: LIVE SANITIZED TECHNICAL EVENTS STREAM */}
-            <section className="overflow-hidden rounded-xl border border-clinical-border bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+            <section className="cv-auto-section overflow-hidden rounded-xl border border-clinical-border bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-clinical-border px-5 py-3.5 dark:border-slate-800">
                 <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-slate-100">
                   <Terminal className="h-4 w-4 text-clinical-teal dark:text-teal-400" aria-hidden="true" />
@@ -901,7 +904,7 @@ export function AdminMetricsDashboardView() {
                     <button
                       key={tab.key}
                       type="button"
-                      onClick={() => setEventFilter(tab.key)}
+                      onClick={() => startTransition(() => setEventFilter(tab.key))}
                       className={`rounded-md px-2.5 py-1 font-semibold transition-colors ${
                         eventFilter === tab.key
                           ? "bg-clinical-teal text-white dark:bg-teal-600"
@@ -943,7 +946,7 @@ export function AdminMetricsDashboardView() {
                     return (
                       <div
                         key={`${timestamp}-${requestId}-${index}`}
-                        className="flex flex-wrap items-center justify-between gap-2 px-5 py-2.5 text-xs hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
+                        className="cv-auto-row flex flex-wrap items-center justify-between gap-2 px-5 py-2.5 text-xs hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
                       >
                         <div className="flex flex-wrap items-center gap-2 min-w-0">
                           <span className="font-mono text-[11px] tabular-nums text-slate-500">

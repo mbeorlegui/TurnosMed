@@ -121,6 +121,7 @@ export function WhatsAppSimulatorPage() {
   }, [syncSession]);
 
   useEffect(() => {
+    if (archivedBlocks.length === 0 && messages.length === 0 && !sending) return;
     bottomRef.current?.scrollIntoView?.({ behavior: "smooth" });
   }, [archivedBlocks, messages, sending]);
 

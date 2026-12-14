@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Suspense, lazy, startTransition, useCallback, useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   AlertCircle,
@@ -36,11 +36,40 @@ import type {
   TurnoResponse,
   WaitingRoomResponse,
 } from "../../types/api";
-import { AdminAttachmentsDrawer } from "./AdminAttachmentsDrawer";
+const AdminAttachmentsDrawer = lazy(() =>
+  import("./AdminAttachmentsDrawer").then((m) => ({
+    default: m.AdminAttachmentsDrawer,
+  }))
+);
 
 interface ReceptionAgendaViewProps {
   doctorOnlyMode?: boolean;
   refreshSignal?: number;
+}
+
+function useIsDesktopMd(): boolean | null {
+  const [isDesktop, setIsDesktop] = useState<boolean | null>(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return null;
+    }
+    return window.matchMedia("(min-width: 768px)").matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return;
+    }
+    const mq = window.matchMedia("(min-width: 768px)");
+    const onChange = (ev: MediaQueryListEvent) => setIsDesktop(ev.matches);
+    setIsDesktop(mq.matches);
+    if (typeof mq.addEventListener === "function") {
+      mq.addEventListener("change", onChange);
+      return () => mq.removeEventListener("change", onChange);
+    }
+    return undefined;
+  }, []);
+
+  return isDesktop;
 }
 
 export function ReceptionAgendaView({
@@ -49,6 +78,7 @@ export function ReceptionAgendaView({
 }: ReceptionAgendaViewProps) {
   const { token, user } = useAuth();
   const navigate = useNavigate();
+  const isDesktopMd = useIsDesktopMd();
 
   const [selectedDate, setSelectedDate] = useState(todayIsoDate);
   const [selectedProfId, setSelectedProfId] = useState<string>(
@@ -96,16 +126,16 @@ export function ReceptionAgendaView({
     setError(null);
     const profFilter = doctorOnlyMode && user ? user.id_usuario : selectedProfId || undefined;
     try {
-      const [profs, pats, appts, wr] = await Promise.all([
+      const [profs, appts, wr] = await Promise.all([
         apiPublicProfessionals(),
-        apiListPatients(token, { limit: 100 }),
         apiListAppointments(token, { fecha: selectedDate, id_profesional: profFilter }),
         apiGetWaitingRoom(token, { fecha: selectedDate, id_profesional: profFilter }),
       ]);
-      setProfessionals(profs);
-      setPatients(pats);
-      setAppointments(appts);
-      setWaitingRoom(wr);
+      startTransition(() => {
+        setProfessionals(profs);
+        setAppointments(appts);
+        setWaitingRoom(wr);
+      });
 
       if (!doctorOnlyMode && profs.length > 0) {
         setNewTurno((prev) =>
@@ -138,6 +168,24 @@ export function ReceptionAgendaView({
   useEffect(() => {
     void loadData();
   }, [loadData, refreshSignal]);
+
+  // Load the 100-patient dropdown list asynchronously without blocking Agenda/WaitingRoom render
+  useEffect(() => {
+    if (!token) return;
+    let cancelled = false;
+    apiListPatients(token, { limit: 100 })
+      .then((pats) => {
+        if (!cancelled) {
+          startTransition(() => setPatients(pats));
+        }
+      })
+      .catch(() => {
+        // Non-blocking: agenda remains usable if patient list fails
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token, refreshSignal]);
 
   const handleWaitingAction = async (
     turnoId: string,
@@ -593,7 +641,7 @@ export function ReceptionAgendaView({
       {/* Main Split: Appointments Table + Live Waiting Room */}
       <div className="grid gap-5 xl:grid-cols-12">
         {/* Appointments Table */}
-        <section className="overflow-hidden rounded-xl border border-clinical-border bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 xl:col-span-8">
+        <section className="min-h-[70vh] overflow-hidden rounded-xl border border-clinical-border bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 xl:col-span-8">
           <div className="flex items-center justify-between border-b border-clinical-border px-4 py-3 dark:border-slate-800">
             <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
               Turnos del {selectedDate} ({appointments.length})
@@ -615,11 +663,15 @@ export function ReceptionAgendaView({
           ) : (
             <>
               {/* Mobile Cards (< md) so Estado & Acción Operativa never overflow on 375px viewports */}
+              {isDesktopMd !== true && (
               <div className="divide-y divide-clinical-border dark:divide-slate-800 md:hidden">
-                {appointments.map((t) => {
+                {appointments.map((t, idx) => {
                   const isBusy = busyId === t.id_turno;
                   return (
-                    <article key={t.id_turno} className="space-y-2.5 p-4">
+                    <article
+                      key={t.id_turno}
+                      className={`space-y-2.5 p-4 ${idx >= 4 ? "cv-auto-card" : ""}`}
+                    >
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <div className="flex items-center gap-2">
                           <span className="font-mono text-sm font-bold tabular-nums text-slate-900 dark:text-slate-100">
@@ -729,8 +781,10 @@ export function ReceptionAgendaView({
                   );
                 })}
               </div>
+              )}
 
               {/* Desktop Table (>= md) */}
+              {isDesktopMd !== false && (
               <div className="hidden overflow-x-auto md:block">
                 <table className="w-full border-collapse text-left text-sm">
                 <thead>
@@ -743,10 +797,13 @@ export function ReceptionAgendaView({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-clinical-border dark:divide-slate-800">
-                  {appointments.map((t) => {
+                  {appointments.map((t, idx) => {
                     const isBusy = busyId === t.id_turno;
                     return (
-                      <tr key={t.id_turno} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                      <tr
+                        key={t.id_turno}
+                        className={`hover:bg-slate-50/70 dark:hover:bg-slate-800/40 ${idx >= 8 ? "cv-auto-row" : ""}`}
+                      >
                         <td className="px-3.5 py-3 align-top">
                           <div className="font-mono text-sm font-bold tabular-nums text-slate-900 dark:text-slate-100">
                             {formatTimeAR(t.fecha_hora_inicio)}
@@ -863,13 +920,14 @@ export function ReceptionAgendaView({
                 </tbody>
               </table>
               </div>
+              )}
             </>
           )}
         </section>
 
         {/* Live Waiting Room Side Panel (RF-05) */}
         <aside className="space-y-4 xl:col-span-4">
-          <section className="rounded-xl border border-clinical-border bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <section className="contain-panel rounded-xl border border-clinical-border bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
             <div className="flex items-center justify-between border-b border-clinical-border px-4 py-3 dark:border-slate-800">
               <div className="flex items-center gap-2">
                 <UserCheck className="h-4 w-4 text-clinical-teal dark:text-teal-400" aria-hidden="true" />
@@ -995,12 +1053,14 @@ export function ReceptionAgendaView({
       </div>
 
       {attContext && (
-        <AdminAttachmentsDrawer
-          patientId={attContext.patientId}
-          patientName={attContext.patientName}
-          turnoId={attContext.turnoId}
-          onClose={() => setAttContext(null)}
-        />
+        <Suspense fallback={null}>
+          <AdminAttachmentsDrawer
+            patientId={attContext.patientId}
+            patientName={attContext.patientName}
+            turnoId={attContext.turnoId}
+            onClose={() => setAttContext(null)}
+          />
+        </Suspense>
       )}
     </div>
   );
