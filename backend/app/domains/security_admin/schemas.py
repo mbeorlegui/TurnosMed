@@ -168,8 +168,16 @@ class AuditEntryAdminResponse(BaseModel):
 
 class AdminTelemetryResponse(BaseModel):
     metrics: dict[str, Any]
+    server: dict[str, Any] = Field(default_factory=dict)
+    dependencies: dict[str, Any] = Field(default_factory=dict)
+    runtime: dict[str, Any] = Field(default_factory=dict)
     recent_events: list[dict[str, Any]]
     privacy_notice: str
+
+
+class AdminTelemetryResetResponse(BaseModel):
+    detail: str
+    reset_at: datetime
 
 
 # --- Backups Cifrados .tmbak y Doble Modo de Restauración (Fase 7 — RF-08, H-02, H-04) ---
