@@ -402,8 +402,8 @@ def admin_run_scheduled_backup(
     "/api/v1/admin/backups/{backup_id}/download",
     summary="Descargar paquete propietario cifrado .tmbak (ilegible fuera de TurnosMed; nunca texto plano)",
 )
-def admin_download_backup(backup_id: UUID, _: AdminUser, db: DbSession) -> Response:
-    data, filename = download_encrypted_backup_bytes(db, backup_id=backup_id)
+def admin_download_backup(backup_id: UUID, actor: AdminUser, db: DbSession) -> Response:
+    data, filename = download_encrypted_backup_bytes(db, backup_id=backup_id, actor=actor)
     return Response(
         content=data,
         media_type="application/octet-stream",
@@ -441,7 +441,7 @@ async def admin_restore_mode1(
     summary="Modo 2 — Previsualización Diferencial por UUID y updated_at (solo métricas agregadas, sin PII — H-04)",
 )
 async def admin_restore_mode2_preview(
-    _: AdminUser,
+    actor: AdminUser,
     db: DbSession,
     backup_password: Annotated[str, Form(min_length=8, max_length=128)],
     recovery_key: Annotated[str | None, Form()] = None,
@@ -455,6 +455,7 @@ async def admin_restore_mode2_preview(
         recovery_key=recovery_key,
         backup_id=backup_id,
         uploaded_bytes=uploaded,
+        actor=actor,
     )
 
 

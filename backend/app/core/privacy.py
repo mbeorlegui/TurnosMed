@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from app.core.logging import sanitize_payload
+from app.core.logging import sanitize_path_for_telemetry, sanitize_payload
 
 ALLOWED_EXTERNAL_SLOT_FIELDS: frozenset[str] = frozenset(
     {"id_profesional", "profesional_nombre", "especialidad", "fecha_hora_inicio", "duracion_minutos"}
@@ -19,6 +19,8 @@ def sanitize_audit_metadata_for_admin(metadata: dict[str, Any] | None) -> dict[s
     # Remove any explicit patient ID references so ADMIN cannot correlate patients across events.
     cleaned.pop("id_paciente", None)
     cleaned.pop("paciente_id", None)
+    if isinstance(cleaned.get("path"), str):
+        cleaned["path"] = sanitize_path_for_telemetry(cleaned["path"])
     return cleaned
 
 

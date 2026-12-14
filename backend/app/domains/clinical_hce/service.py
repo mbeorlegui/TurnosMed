@@ -529,6 +529,13 @@ def autosave_evolution_on_timeout(
         entry.motivo_consulta = payload.motivo_consulta.strip()
         entry.evolucion_texto = payload.evolucion_texto.strip()
     else:
+        if payload.id_turno is not None:
+            turno = db.get(Turno, payload.id_turno)
+            if turno is None or turno.id_paciente != patient_id:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="El turno indicado no corresponde al paciente.",
+                )
         entry = HistoriaClinicaEntrada(
             id_paciente=patient_id,
             id_profesional=actor.id_usuario,
@@ -932,14 +939,13 @@ def get_attachment_signed_download_url(
         settings=cfg,
     )
 
-    if doc.categoria == "CLINICO":
-        record_audit_event(
-            db,
-            accion="DESCARGAR_ADJUNTO_CLINICO",
-            id_usuario=actor.id_usuario,
-            id_paciente=doc.id_paciente,
-            metadata={"rol": actor.rol, "id_documento": str(doc.id_documento)},
-        )
+    record_audit_event(
+        db,
+        accion="DESCARGAR_ADJUNTO_CLINICO" if doc.categoria == "CLINICO" else "DESCARGAR_ADJUNTO_ADMIN",
+        id_usuario=actor.id_usuario,
+        id_paciente=doc.id_paciente,
+        metadata={"rol": actor.rol, "id_documento": str(doc.id_documento), "categoria": doc.categoria},
+    )
 
     return SignedDownloadUrlResponse(
         id_documento=doc.id_documento,

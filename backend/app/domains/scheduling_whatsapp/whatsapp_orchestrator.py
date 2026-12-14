@@ -654,7 +654,7 @@ def process_incoming_whatsapp_message(
             if decision.intent == "RESERVAR":
                 ctx["error_count"] = 0
                 if decision.slot_index is not None:
-                    ctx["offered_slots"] = avail_dicts[:5]
+                    ctx["offered_slots"] = avail_dicts[:10]
                     reply, opts = _execute_slot_hold(db, patient, ctx, decision.slot_index)
                     if reply:
                         return _finish(reply, opts)

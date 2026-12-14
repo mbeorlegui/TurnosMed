@@ -1,3 +1,4 @@
+import re
 import time
 from typing import Any
 
@@ -141,8 +142,8 @@ def generate_presigned_download_url(
     client = create_s3_client(cfg, public=True)
     params: dict[str, Any] = {"Bucket": bucket, "Key": key}
     if filename:
-        safe_name = filename.replace('"', "").replace("\r", "").replace("\n", "")
-        params["ResponseContentDisposition"] = f'inline; filename="{safe_name}"'
+        safe_name = re.sub(r"[^A-Za-z0-9._-]", "_", filename)[:180] or "adjunto"
+        params["ResponseContentDisposition"] = f'attachment; filename="{safe_name}"'
     url = client.generate_presigned_url(
         ClientMethod="get_object",
         Params=params,

@@ -8,7 +8,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from uuid import UUID
 
 from fastapi import HTTPException, status
-from sqlalchemy import and_, or_, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -50,6 +50,7 @@ from app.domains.security_admin.models import UsuarioInterno
 from app.domains.security_admin.service import get_or_create_parameters, record_audit_event
 
 HOLD_TTL_MINUTES = 5
+MAX_ACTIVE_PUBLIC_HOLDS_PER_DNI = 3
 
 ACTIVE_OCCUPYING_STATES: tuple[str, ...] = (
     "SOLICITADO",
@@ -736,6 +737,26 @@ def create_public_hold(db: Session, payload: PublicHoldRequest) -> TurnoResponse
         )
         db.add(patient)
         db.flush()
+    else:
+        active_holds = (
+            db.scalar(
+                select(func.count())
+                .select_from(Turno)
+                .where(
+                    Turno.id_paciente == patient.id_paciente,
+                    Turno.estado == "SOLICITADO",
+                )
+            )
+            or 0
+        )
+        if active_holds >= MAX_ACTIVE_PUBLIC_HOLDS_PER_DNI:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=(
+                    f"Ya tenés {MAX_ACTIVE_PUBLIC_HOLDS_PER_DNI} reservas temporales pendientes (TTL 5m). "
+                    "Confirmá o cancelá alguna antes de bloquear otro horario."
+                ),
+            )
 
     turno = Turno(
         id_paciente=patient.id_paciente,

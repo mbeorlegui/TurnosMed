@@ -107,6 +107,18 @@ class Settings(BaseSettings):
                 raise RuntimeError(
                     f"OWASP API3: {name} debe configurarse con un secreto fuerte (>= 32 chars) en producción."
                 )
+        if self.jwt_secret_key == self.app_master_key:
+            raise RuntimeError(
+                "OWASP API3: JWT_SECRET_KEY y APP_MASTER_KEY deben ser claves independientes en producción."
+            )
+        if "*" in self.cors_origins_list:
+            raise RuntimeError(
+                "OWASP API8: CORS_ORIGINS no puede incluir '*' cuando allow_credentials=True en producción."
+            )
+        if self.cors_origin_regex and self.cors_origin_regex.strip() in (".*", "^.*$", "https?://.*"):
+            raise RuntimeError(
+                "OWASP API8: CORS_ORIGIN_REGEX no puede ser un comodín irrestricto en producción."
+            )
 
 
 @lru_cache

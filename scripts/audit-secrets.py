@@ -27,8 +27,11 @@ SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("OpenAI / Anthropic Key", re.compile(r"\bsk-(?:proj-)?[A-Za-z0-9_-]{24,}\b")),
     ("GitHub Token", re.compile(r"\b(?:ghp|gho|ghu|ghs)_[A-Za-z0-9]{20,}\b|\bgithub_pat_[A-Za-z0-9_]{20,}\b")),
     ("AWS Access Key", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
-    ("Supabase Personal/Service Token", re.compile(r"\bsbp_[A-Za-z0-9]{20,}\b")),
+    ("Supabase Personal/Service Token", re.compile(r"\bsbp_[A-Za-z0-9]{20,}\b|\bsb_secret_[A-Za-z0-9_-]{15,}\b")),
     ("Render API Key", re.compile(r"\brnd_[A-Za-z0-9]{20,}\b")),
+    ("Netlify Auth Token", re.compile(r"\bnfp_[A-Za-z0-9]{20,}\b")),
+    ("Meta WhatsApp Access Token", re.compile(r"\bEAA[A-Za-z0-9]{20,}\b")),
+    ("Google API Key", re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b")),
     ("Private Key Block", re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----")),
     (
         "Long Hardcoded JWT/Bearer Token",
