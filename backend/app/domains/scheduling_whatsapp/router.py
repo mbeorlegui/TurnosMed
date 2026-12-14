@@ -1,5 +1,8 @@
 from datetime import date
+import hmac
 import json
+from threading import Lock
+import time
 from typing import Annotated, Any
 from uuid import UUID
 
@@ -668,6 +671,28 @@ def whatsapp_simulator_session(
     )
 
 
+MAX_WEBHOOK_BODY_BYTES = 1 * 1024 * 1024  # 1 MB cap for Meta WhatsApp webhooks (OWASP API4)
+_PROCESSED_WAMID_LOCK = Lock()
+_PROCESSED_WAMIDS: dict[str, float] = {}
+_WAMID_TTL_SECONDS = 3600.0
+
+
+def _claim_wamid(wamid: str | None) -> bool:
+    """Return True if this Meta message ID has not been processed recently (anti-replay / idempotency)."""
+    if not wamid:
+        return True
+    now_mono = time.monotonic()
+    with _PROCESSED_WAMID_LOCK:
+        if len(_PROCESSED_WAMIDS) > 2000:
+            expired = [k for k, ts in _PROCESSED_WAMIDS.items() if now_mono - ts > _WAMID_TTL_SECONDS]
+            for k in expired:
+                del _PROCESSED_WAMIDS[k]
+        if wamid in _PROCESSED_WAMIDS and now_mono - _PROCESSED_WAMIDS[wamid] <= _WAMID_TTL_SECONDS:
+            return False
+        _PROCESSED_WAMIDS[wamid] = now_mono
+    return True
+
+
 @router.get(
     "/api/v1/whatsapp/webhook",
     tags=[TAG_SCHEDULING],
@@ -683,7 +708,8 @@ def meta_whatsapp_webhook_verify(
         hub_mode == "subscribe"
         and expected
         and not expected.startswith("CHANGE_ME")
-        and hub_verify_token == expected
+        and hub_verify_token is not None
+        and hmac.compare_digest(hub_verify_token, expected)
         and hub_challenge
     ):
         return PlainTextResponse(content=hub_challenge, status_code=200)
@@ -700,7 +726,18 @@ async def meta_whatsapp_webhook_receive(
     db: DbSession,
     x_hub_signature_256: Annotated[str | None, Header(alias="X-Hub-Signature-256")] = None,
 ) -> dict[str, Any]:
-    raw_body = await request.body()
+    chunks: list[bytes] = []
+    total_bytes = 0
+    async for chunk in request.stream():
+        total_bytes += len(chunk)
+        if total_bytes > MAX_WEBHOOK_BODY_BYTES:
+            raise HTTPException(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail="El payload del webhook supera el tamaño máximo permitido (1 MB).",
+            )
+        chunks.append(chunk)
+    raw_body = b"".join(chunks)
+
     if not verify_meta_webhook_signature(raw_body, x_hub_signature_256):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -717,6 +754,9 @@ async def meta_whatsapp_webhook_receive(
         for change in entry.get("changes", []):
             value = change.get("value", {})
             for msg in value.get("messages", []):
+                wamid = str(msg.get("id", "")).strip() or None
+                if not _claim_wamid(wamid):
+                    continue
                 sender_phone = str(msg.get("from", "")).strip()
                 text_body = ""
                 if msg.get("type") == "text":

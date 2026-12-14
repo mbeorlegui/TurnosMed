@@ -1,15 +1,68 @@
 import json
 import logging
+import re
 import time
 from typing import Any
 from uuid import uuid4
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from app.core.logging import request_id_ctx, sanitize_payload
+from app.core.config import get_settings
+from app.core.logging import request_id_ctx, sanitize_path_for_telemetry, sanitize_payload
 from app.core.telemetry import telemetry_store
 
 MAX_LOGGABLE_JSON_BYTES = 8192
+_SAFE_REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+_NO_STORE_PREFIXES: tuple[str, ...] = (
+    "/api/v1/clinical",
+    "/api/v1/patients",
+    "/api/v1/auth",
+    "/api/v1/admin",
+    "/api/v1/handoff",
+    "/api/v1/appointments",
+    "/api/v1/waiting-room",
+)
+
+
+class SecurityHeadersMiddleware:
+    """Pure ASGI middleware adding OWASP HTTP security headers and no-store cache controls for PHI/auth routes."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        path: str = scope.get("path", "/")
+        is_sensitive = path.startswith(_NO_STORE_PREFIXES)
+        is_prod = get_settings().app_env == "production"
+
+        async def send_with_security_headers(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                headers = list(message.get("headers", []))
+                existing_names = {h[0].lower() for h in headers}
+
+                def _add(name: bytes, value: bytes) -> None:
+                    if name not in existing_names:
+                        headers.append((name, value))
+                        existing_names.add(name)
+
+                _add(b"x-content-type-options", b"nosniff")
+                _add(b"x-frame-options", b"DENY")
+                _add(b"referrer-policy", b"no-referrer")
+                _add(b"permissions-policy", b"camera=(), microphone=(), geolocation=()")
+                if is_prod:
+                    _add(b"strict-transport-security", b"max-age=63072000; includeSubDomains")
+                if is_sensitive:
+                    _add(b"cache-control", b"no-store, no-cache, must-revalidate")
+                    _add(b"pragma", b"no-cache")
+
+                message["headers"] = headers
+            await send(message)
+
+        await self.app(scope, receive, send_with_security_headers)
 
 
 class StructuredLoggingMiddleware:
@@ -32,22 +85,28 @@ class StructuredLoggingMiddleware:
             return
 
         method: str = scope.get("method", "GET")
-        path: str = scope.get("path", "/")
+        raw_path: str = scope.get("path", "/")
+        safe_path: str = sanitize_path_for_telemetry(raw_path)
         client = scope.get("client")
         client_ip = client[0] if client else "unknown"
 
         incoming_request_id = self._extract_header(scope, b"x-request-id")
-        request_id = (incoming_request_id or str(uuid4()))[:64]
+        if incoming_request_id and _SAFE_REQUEST_ID_RE.fullmatch(incoming_request_id.strip()):
+            request_id = incoming_request_id.strip()
+        else:
+            request_id = str(uuid4())
         ctx_token = request_id_ctx.set(request_id)
 
         content_type = (self._extract_header(scope, b"content-type") or "").lower()
         content_length_raw = self._extract_header(scope, b"content-length")
         content_length = int(content_length_raw) if (content_length_raw and content_length_raw.isdigit()) else None
 
+        # Only buffer small JSON bodies with explicit Content-Length to prevent chunked OOM DoS (OWASP API4).
         should_capture_json = (
             method in ("POST", "PUT", "PATCH")
             and "application/json" in content_type
-            and (content_length is None or content_length <= MAX_LOGGABLE_JSON_BYTES)
+            and content_length is not None
+            and content_length <= MAX_LOGGABLE_JSON_BYTES
         )
 
         sanitized_payload: Any = None
@@ -118,7 +177,7 @@ class StructuredLoggingMiddleware:
                     "request_id": request_id,
                     "http": {
                         "method": method,
-                        "path": path,
+                        "path": safe_path,
                         "status_code": 500,
                         "latency_ms": elapsed_ms,
                         "client_ip": client_ip,
@@ -129,7 +188,7 @@ class StructuredLoggingMiddleware:
             telemetry_store.record_http_request(
                 request_id=request_id,
                 method=method,
-                path=path,
+                path=safe_path,
                 status_code=500,
                 latency_ms=elapsed_ms,
                 payload_sanitized=sanitized_payload,
@@ -142,7 +201,7 @@ class StructuredLoggingMiddleware:
                 "request_id": request_id,
                 "http": {
                     "method": method,
-                    "path": path,
+                    "path": safe_path,
                     "status_code": status_code,
                     "latency_ms": elapsed_ms,
                     "client_ip": client_ip,
@@ -155,7 +214,7 @@ class StructuredLoggingMiddleware:
             telemetry_store.record_http_request(
                 request_id=request_id,
                 method=method,
-                path=path,
+                path=safe_path,
                 status_code=status_code,
                 latency_ms=elapsed_ms,
                 payload_sanitized=sanitized_payload,

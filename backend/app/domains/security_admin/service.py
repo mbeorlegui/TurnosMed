@@ -54,6 +54,9 @@ SEED_DEMO_EMAILS: frozenset[str] = frozenset(
     }
 )
 
+# Precomputed dummy Argon2id hash to equalize timing when login email does not exist (anti-enumeration).
+_DUMMY_PASSWORD_HASH: str = hash_password("TurnosMed-Dummy-Timing-Guard-99!")
+
 
 def get_domain_status() -> DomainStatusResponse:
     return DomainStatusResponse(
@@ -187,7 +190,11 @@ def authenticate_user(db: Session, *, email: str, password: str, client_ip: str 
     normalized_email = email.strip().lower()
     user = db.scalar(select(UsuarioInterno).where(UsuarioInterno.email == normalized_email))
 
-    if user is None or not user.activo or not verify_password(password, user.hash_password):
+    # Always run Argon2id verification to avoid timing-based email enumeration.
+    target_hash = user.hash_password if user is not None else _DUMMY_PASSWORD_HASH
+    password_ok = verify_password(password, target_hash)
+
+    if user is None or not user.activo or not password_ok:
         record_audit_event(
             db,
             accion="LOGIN_FALLIDO",

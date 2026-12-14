@@ -17,6 +17,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import struct
 from typing import Any
@@ -61,6 +62,23 @@ from app.domains.security_admin.service import get_or_create_parameters, record_
 
 TMBAK_MAGIC = b"TMBAK\x00\x01\x00"
 KDF_ITERATIONS = 200_000
+MAX_DECOMPRESSED_BACKUP_BYTES = 256 * 1024 * 1024  # 256 MB cap against zip-bomb DoS (OWASP API4)
+_SAFE_ATTACHMENT_KEY_RE = re.compile(r"^patients/[A-Za-z0-9_-]+/(admin|clinical)/[A-Za-z0-9._-]+$")
+
+
+def _is_safe_attachment_key(key: str) -> bool:
+    return bool(key) and ".." not in key and bool(_SAFE_ATTACHMENT_KEY_RE.fullmatch(key))
+
+
+def _verify_and_decode_attachment(key: str, att: dict[str, Any]) -> bytes | None:
+    """Validate S3 attachment key prefix and SHA-256 integrity before restoring to private storage."""
+    if not _is_safe_attachment_key(key):
+        return None
+    raw_obj = base64.b64decode(att["data_b64"])
+    expected_sha = att.get("sha256")
+    if expected_sha and not hmac.compare_digest(hashlib.sha256(raw_obj).hexdigest(), str(expected_sha)):
+        return None
+    return raw_obj
 
 # Topological FK order for deterministic full restore and differential reconciliation.
 # Tuple: (table_name, pk_col, timestamp_col, immutable_append_only)
@@ -373,7 +391,16 @@ def decrypt_tmbak_package(
         nonce_data = base64.b64decode(header["nonce_data"])
         aad = TMBAK_MAGIC + header_bytes
         compressed = AESGCM(dek).decrypt(nonce_data, ciphertext, aad)
-        payload = json.loads(zlib.decompress(compressed).decode("utf-8"))
+        decompressor = zlib.decompressobj()
+        decompressed = decompressor.decompress(compressed, MAX_DECOMPRESSED_BACKUP_BYTES)
+        if decompressor.unconsumed_tail:
+            raise HTTPException(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail="El contenido descomprimido del backup supera el límite seguro permitido (protección anti zip-bomb).",
+            )
+        payload = json.loads(decompressed.decode("utf-8"))
+    except HTTPException:
+        raise
     except (InvalidTag, zlib.error, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -538,8 +565,10 @@ def list_backup_history(db: Session, *, limit: int = 50) -> list[BackupHistoryIt
     return [BackupHistoryItemResponse.model_validate(r) for r in rows]
 
 
-def download_encrypted_backup_bytes(db: Session, *, backup_id: UUID) -> tuple[bytes, str]:
-    """Download encrypted .tmbak package (strictly ciphertext, never plaintext SQL/JSON)."""
+def download_encrypted_backup_bytes(
+    db: Session, *, backup_id: UUID, actor: UsuarioInterno | None = None
+) -> tuple[bytes, str]:
+    """Download encrypted .tmbak package (strictly ciphertext, never plaintext SQL/JSON) with audit trail."""
     rec = db.get(HistorialBackup, backup_id)
     if rec is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Backup no encontrado en historial.")
@@ -551,6 +580,13 @@ def download_encrypted_backup_bytes(db: Session, *, backup_id: UUID) -> tuple[by
             status_code=status.HTTP_404_NOT_FOUND,
             detail="El paquete .tmbak no se encuentra disponible en la bóveda S3/MinIO.",
         ) from exc
+    if actor is not None:
+        record_audit_event(
+            db,
+            accion="ADMIN_DESCARGAR_BACKUP",
+            id_usuario=actor.id_usuario,
+            metadata={"id_backup": str(backup_id), "tamano_bytes": len(data)},
+        )
     filename = rec.ruta_boveda.split("/")[-1]
     return data, filename
 
@@ -739,11 +775,13 @@ def restore_mode1_from_scratch(
         db.rollback()
         raise
 
-    # Restore private S3 attachment binaries
+    # Restore private S3 attachment binaries (validating safe key prefix & SHA-256 integrity)
     restored_attachments = 0
     for key, att in unpacked.attachments.items():
         try:
-            raw_obj = base64.b64decode(att["data_b64"])
+            raw_obj = _verify_and_decode_attachment(key, att)
+            if raw_obj is None:
+                continue
             upload_private_object(
                 bucket=cfg.s3_bucket_attachments,
                 key=key,
@@ -843,6 +881,7 @@ def preview_mode2_differential(
     recovery_key: str | None,
     backup_id: UUID | None,
     uploaded_bytes: bytes | None,
+    actor: UsuarioInterno | None = None,
 ) -> Mode2PreviewResponse:
     """H-04: Decrypt in memory, verify integrity, and return aggregate diff metrics ONLY (zero clinical content)."""
     raw_bytes = _resolve_package_bytes(db, backup_id=backup_id, uploaded_bytes=uploaded_bytes)
@@ -854,6 +893,13 @@ def preview_mode2_differential(
         recovery_key=recovery_key,
     )
     diffs, _, missing_attachments = _analyze_mode2_diff(db, unpacked)
+    if actor is not None:
+        record_audit_event(
+            db,
+            accion="ADMIN_PREVISUALIZAR_BACKUP_MODO2",
+            id_usuario=actor.id_usuario,
+            metadata={"backup_id": unpacked.backup_id, "unwrapped_via": unpacked.unwrapped_via},
+        )
     return Mode2PreviewResponse(
         backup_id=unpacked.backup_id,
         backup_created_at=unpacked.created_at,
@@ -896,6 +942,12 @@ def apply_mode2_differential(
             to_insert = [_deserialize_row(table, r) for r in plan[table_name]["insert"]]
             to_update = [_deserialize_row(table, r) for r in plan[table_name]["update"]]
 
+            if table_name == "usuarios_internos" and unpacked.unwrapped_via == "recovery_key":
+                for row in (*to_insert, *to_update):
+                    plain_totp = unpacked.totp_secrets_plain.get(str(row["id_usuario"]))
+                    if plain_totp:
+                        row["secret_2fa"] = encrypt_totp_secret(plain_totp)
+
             if to_insert:
                 db.execute(insert(table), to_insert)
                 inserted_total += len(to_insert)
@@ -929,7 +981,9 @@ def apply_mode2_differential(
         if not att:
             continue
         try:
-            raw_obj = base64.b64decode(att["data_b64"])
+            raw_obj = _verify_and_decode_attachment(key, att)
+            if raw_obj is None:
+                continue
             upload_private_object(
                 bucket=cfg.s3_bucket_attachments,
                 key=key,
