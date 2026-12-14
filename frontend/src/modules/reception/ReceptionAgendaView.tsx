@@ -304,7 +304,7 @@ export function ReceptionAgendaView({
           <button
             type="button"
             onClick={() => setActivePanel((p) => (p === "TURNO" ? "NONE" : "TURNO"))}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-clinical-teal px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-clinical-teal px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-800 dark:bg-teal-700 dark:hover:bg-teal-600"
           >
             <CalendarPlus className="h-3.5 w-3.5" aria-hidden="true" />
             + Turno
@@ -537,7 +537,7 @@ export function ReceptionAgendaView({
               <button
                 type="submit"
                 disabled={submittingPanel}
-                className="rounded-md bg-clinical-teal px-4 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-60 dark:bg-teal-600"
+                className="rounded-md bg-clinical-teal px-4 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-60 dark:bg-teal-700"
               >
                 {submittingPanel
                   ? "Registrando..."
@@ -704,7 +704,7 @@ export function ReceptionAgendaView({
                             type="button"
                             disabled={isBusy}
                             onClick={() => void handleWaitingAction(t.id_turno, "check-in")}
-                            className="rounded-md bg-clinical-teal px-2.5 py-1 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 dark:bg-teal-600"
+                            className="rounded-md bg-clinical-teal px-2.5 py-1 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 dark:bg-teal-700"
                           >
                             Marcar Llegada
                           </button>
@@ -840,7 +840,7 @@ export function ReceptionAgendaView({
                                 type="button"
                                 disabled={isBusy}
                                 onClick={() => void handleWaitingAction(t.id_turno, "check-in")}
-                                className="rounded-md bg-clinical-teal px-2.5 py-1 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 dark:bg-teal-600"
+                                className="rounded-md bg-clinical-teal px-2.5 py-1 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 dark:bg-teal-700"
                               >
                                 Marcar Llegada
                               </button>
@@ -974,7 +974,7 @@ export function ReceptionAgendaView({
                               <button
                                 type="button"
                                 onClick={() => openHce(item.id_paciente)}
-                                className="rounded-md bg-clinical-teal px-2.5 py-1 text-xs font-semibold text-white hover:bg-teal-800 dark:bg-teal-600"
+                                className="rounded-md bg-clinical-teal px-2.5 py-1 text-xs font-semibold text-white hover:bg-teal-800 dark:bg-teal-700"
                               >
                                 Abrir HCE
                               </button>
@@ -1022,7 +1022,7 @@ export function ReceptionAgendaView({
                                 type="button"
                                 disabled={busyId === item.id_turno}
                                 onClick={() => void handleWaitingAction(item.id_turno, "call")}
-                                className="rounded-md bg-clinical-teal px-2.5 py-1 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 dark:bg-teal-600"
+                                className="rounded-md bg-clinical-teal px-2.5 py-1 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 dark:bg-teal-700"
                               >
                                 Llamar
                               </button>

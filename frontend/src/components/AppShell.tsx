@@ -98,7 +98,7 @@ function InactivityWarningModal({
           <button
             type="button"
             onClick={onKeepAlive}
-            className="rounded-md bg-clinical-teal px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500"
+            className="rounded-md bg-clinical-teal px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 dark:bg-teal-700 dark:hover:bg-teal-600"
           >
             Continuar sesión
           </button>
@@ -185,7 +185,7 @@ export function AppShell({ children, pendingHandoffCount = 0, onPatientCreated }
                 className={({ isActive }) =>
                   `flex items-center justify-between gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-150 ${
                     isActive
-                      ? "bg-clinical-teal text-white shadow-sm dark:bg-teal-600"
+                      ? "bg-clinical-teal text-white shadow-sm dark:bg-teal-700"
                       : "text-slate-700 hover:bg-slate-200/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
                   }`
                 }

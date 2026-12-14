@@ -98,7 +98,7 @@ function ForbiddenRoleView() {
             </p>
             <Link
               to={home}
-              className="mt-4 inline-block rounded-lg bg-clinical-teal px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 dark:bg-teal-600"
+              className="mt-4 inline-block rounded-lg bg-clinical-teal px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 dark:bg-teal-700"
             >
               Volver a mi panel autorizado
             </Link>

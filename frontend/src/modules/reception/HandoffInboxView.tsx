@@ -315,7 +315,7 @@ export function HandoffInboxView({ onPendingCountChange }: HandoffInboxViewProps
                       type="button"
                       disabled={busy}
                       onClick={() => void handleTake(activeTicket.id_sesion)}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-clinical-teal px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 dark:bg-teal-600"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-clinical-teal px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 dark:bg-teal-700"
                     >
                       <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
                       Tomar Caso
@@ -405,7 +405,7 @@ export function HandoffInboxView({ onPendingCountChange }: HandoffInboxViewProps
                       <button
                         type="submit"
                         disabled={busy || !replyText.trim() || replyText.trim().length > MAX_REPLY_CHARS}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-clinical-teal px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50 dark:bg-teal-600"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-clinical-teal px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50 dark:bg-teal-700"
                       >
                         <Send className="h-4 w-4" aria-hidden="true" />
                         Enviar

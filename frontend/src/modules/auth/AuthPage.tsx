@@ -296,7 +296,7 @@ export function AuthPage() {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-clinical-teal px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-teal-800 disabled:opacity-60 dark:bg-teal-600 dark:hover:bg-teal-500"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-clinical-teal px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-teal-800 disabled:opacity-60 dark:bg-teal-700 dark:hover:bg-teal-600"
                 >
                   <Lock className="h-4 w-4" aria-hidden="true" />
                   {submitting ? "Verificando credenciales..." : "Ingresar"}
@@ -355,7 +355,7 @@ export function AuthPage() {
                   <button
                     type="submit"
                     disabled={submitting || totpCode.length !== 6}
-                    className="inline-flex items-center gap-2 rounded-lg bg-clinical-teal px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60 dark:bg-teal-600 dark:hover:bg-teal-500"
+                    className="inline-flex items-center gap-2 rounded-lg bg-clinical-teal px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60 dark:bg-teal-700 dark:hover:bg-teal-600"
                   >
                     <KeyRound className="h-4 w-4" aria-hidden="true" />
                     {submitting ? "Validando 2FA..." : "Confirmar código 2FA"}
@@ -425,7 +425,7 @@ export function AuthPage() {
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="rounded-lg bg-clinical-teal px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60 dark:bg-teal-600 dark:hover:bg-teal-500"
+                    className="rounded-lg bg-clinical-teal px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60 dark:bg-teal-700 dark:hover:bg-teal-600"
                   >
                     {submitting ? "Actualizando..." : "Guardar nueva contraseña"}
                   </button>

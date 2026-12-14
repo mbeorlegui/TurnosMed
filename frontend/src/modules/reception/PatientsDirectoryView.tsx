@@ -131,7 +131,7 @@ export function PatientsDirectoryView({ refreshSignal = 0 }: PatientsDirectoryVi
         <button
           type="button"
           onClick={() => setAddOpen(true)}
-          className="inline-flex items-center gap-2 rounded-lg bg-clinical-teal px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500"
+          className="inline-flex items-center gap-2 rounded-lg bg-clinical-teal px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 dark:bg-teal-700 dark:hover:bg-teal-600"
         >
           <UserPlus className="h-4 w-4" aria-hidden="true" />
           + Agregar Paciente
@@ -268,7 +268,7 @@ export function PatientsDirectoryView({ refreshSignal = 0 }: PatientsDirectoryVi
             <button
               type="submit"
               disabled={savingEdit}
-              className="rounded-md bg-clinical-teal px-4 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-60 dark:bg-teal-600"
+              className="rounded-md bg-clinical-teal px-4 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-60 dark:bg-teal-700"
             >
               {savingEdit ? "Guardando..." : "Guardar ficha"}
             </button>
@@ -332,7 +332,7 @@ export function PatientsDirectoryView({ refreshSignal = 0 }: PatientsDirectoryVi
                           <button
                             type="button"
                             onClick={() => openHce(p.id_paciente)}
-                            className="inline-flex items-center gap-1 rounded-md bg-clinical-teal px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500"
+                            className="inline-flex items-center gap-1 rounded-md bg-clinical-teal px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 dark:bg-teal-700 dark:hover:bg-teal-600"
                           >
                             <ClipboardList className="h-3.5 w-3.5" aria-hidden="true" />
                             {user?.rol === "MEDICO" ? "Abrir HCE" : "Ver HCE (Lectura)"}

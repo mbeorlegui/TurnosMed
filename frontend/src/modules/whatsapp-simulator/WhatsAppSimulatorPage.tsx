@@ -73,7 +73,15 @@ function renderMessageBubble(
               : "border border-clinical-border bg-slate-50 text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
         }`}
       >
-        <div className="mb-0.5 text-[10px] font-semibold uppercase opacity-80">
+        <div
+          className={`mb-0.5 text-[10px] font-semibold uppercase ${
+            isPatient
+              ? "text-teal-50"
+              : isReception
+                ? "text-indigo-800 dark:text-indigo-200"
+                : "text-slate-600 dark:text-slate-300"
+          }`}
+        >
           {senderLabel}
         </div>
         {m.text}
@@ -306,7 +314,7 @@ export function WhatsAppSimulatorPage() {
           )}
 
           {/* Message Feed with Reset Dividers */}
-          <div className="min-h-[380px] max-h-[540px] flex-1 space-y-3 overflow-y-auto p-4">
+          <div className="h-[460px] space-y-3 overflow-y-auto p-4">
             {!hasAnyMessages ? (
               <div className="flex h-full flex-col items-center justify-center py-12 text-center">
                 <MessageSquare className="h-8 w-8 text-slate-300 dark:text-slate-700" aria-hidden="true" />
@@ -391,7 +399,7 @@ export function WhatsAppSimulatorPage() {
             <button
               type="submit"
               disabled={sending || !input.trim()}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-clinical-teal px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50 dark:bg-teal-600"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-clinical-teal px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50 dark:bg-teal-700"
             >
               <Send className="h-4 w-4" aria-hidden="true" />
               Enviar
