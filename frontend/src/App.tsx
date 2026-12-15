@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { Suspense, lazy, useCallback, useEffect, useState, type ReactNode } from "react";
 import {
   BrowserRouter,
   Link,
@@ -6,27 +6,79 @@ import {
   Navigate,
   Route,
   Routes,
+  useLocation,
 } from "react-router-dom";
 import { ShieldAlert } from "lucide-react";
 
-import { AppShell } from "./components/AppShell";
 import { PanelSkeleton } from "./components/Skeleton";
 import { TurnosMedLogo } from "./components/TurnosMedLogo";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { ThemeProvider } from "./context/ThemeContext";
 import { apiListHandoffTickets } from "./lib/api";
-import { AdminAuditView } from "./modules/admin/AdminAuditView";
-import { AdminBotConfigView } from "./modules/admin/AdminBotConfigView";
-import { AdminSecurityBackupsView } from "./modules/admin/AdminSecurityBackupsView";
-import { AdminUsersView } from "./modules/admin/AdminUsersView";
-import { AuthPage, homeRouteForUser } from "./modules/auth/AuthPage";
-import { MedicalHceView } from "./modules/medical-hce/MedicalHceView";
-import { PublicBookingPage } from "./modules/public-portal/PublicBookingPage";
-import { HandoffInboxView } from "./modules/reception/HandoffInboxView";
-import { PatientsDirectoryView } from "./modules/reception/PatientsDirectoryView";
-import { ReceptionAgendaView } from "./modules/reception/ReceptionAgendaView";
-import { WhatsAppSimulatorPage } from "./modules/whatsapp-simulator/WhatsAppSimulatorPage";
+import { homeRouteForUser } from "./lib/routes";
 import type { RolUsuario } from "./types/api";
+
+const AppShell = lazy(() =>
+  import("./components/AppShell").then((m) => ({ default: m.AppShell }))
+);
+const AuthPage = lazy(() =>
+  import("./modules/auth/AuthPage").then((m) => ({ default: m.AuthPage }))
+);
+const PublicBookingPage = lazy(() =>
+  import("./modules/public-portal/PublicBookingPage").then((m) => ({
+    default: m.PublicBookingPage,
+  }))
+);
+const WhatsAppSimulatorPage = lazy(() =>
+  import("./modules/whatsapp-simulator/WhatsAppSimulatorPage").then((m) => ({
+    default: m.WhatsAppSimulatorPage,
+  }))
+);
+const ReceptionAgendaView = lazy(() =>
+  import("./modules/reception/ReceptionAgendaView").then((m) => ({
+    default: m.ReceptionAgendaView,
+  }))
+);
+const HandoffInboxView = lazy(() =>
+  import("./modules/reception/HandoffInboxView").then((m) => ({
+    default: m.HandoffInboxView,
+  }))
+);
+const PatientsDirectoryView = lazy(() =>
+  import("./modules/reception/PatientsDirectoryView").then((m) => ({
+    default: m.PatientsDirectoryView,
+  }))
+);
+const MedicalHceView = lazy(() =>
+  import("./modules/medical-hce/MedicalHceView").then((m) => ({
+    default: m.MedicalHceView,
+  }))
+);
+const AdminUsersView = lazy(() =>
+  import("./modules/admin/AdminUsersView").then((m) => ({
+    default: m.AdminUsersView,
+  }))
+);
+const AdminBotConfigView = lazy(() =>
+  import("./modules/admin/AdminBotConfigView").then((m) => ({
+    default: m.AdminBotConfigView,
+  }))
+);
+const AdminMetricsDashboardView = lazy(() =>
+  import("./modules/admin/AdminMetricsDashboardView").then((m) => ({
+    default: m.AdminMetricsDashboardView,
+  }))
+);
+const AdminSecurityBackupsView = lazy(() =>
+  import("./modules/admin/AdminSecurityBackupsView").then((m) => ({
+    default: m.AdminSecurityBackupsView,
+  }))
+);
+const AdminAuditView = lazy(() =>
+  import("./modules/admin/AdminAuditView").then((m) => ({
+    default: m.AdminAuditView,
+  }))
+);
 
 function ForbiddenRoleView() {
   const { user } = useAuth();
@@ -47,7 +99,7 @@ function ForbiddenRoleView() {
             </p>
             <Link
               to={home}
-              className="mt-4 inline-block rounded-lg bg-clinical-teal px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 dark:bg-teal-600"
+              className="mt-4 inline-block rounded-lg bg-clinical-teal px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 dark:bg-teal-700"
             >
               Volver a mi panel autorizado
             </Link>
@@ -108,12 +160,14 @@ function ProtectedRoleShell({
     (!requireHceRead || user.rol === "MEDICO" || user.permiso_hce_especial);
 
   return (
-    <AppShell
-      pendingHandoffCount={pendingHandoff}
-      onPatientCreated={() => setRefreshSignal((s) => s + 1)}
-    >
-      {allowed ? children({ refreshSignal, setPendingHandoff }) : <ForbiddenRoleView />}
-    </AppShell>
+    <Suspense fallback={<div className="min-h-screen bg-clinical-surface dark:bg-slate-950" />}>
+      <AppShell
+        pendingHandoffCount={pendingHandoff}
+        onPatientCreated={() => setRefreshSignal((s) => s + 1)}
+      >
+        {allowed ? children({ refreshSignal, setPendingHandoff }) : <ForbiddenRoleView />}
+      </AppShell>
+    </Suspense>
   );
 }
 
@@ -130,9 +184,22 @@ function RootRedirect() {
   return <Navigate to={user ? homeRouteForUser(user) : "/login"} replace />;
 }
 
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    if (typeof window !== "undefined" && typeof window.scrollTo === "function") {
+      window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+    }
+  }, [pathname]);
+  return null;
+}
+
 export function AppRoutes() {
   return (
-    <Routes>
+    <>
+      <ScrollToTop />
+      <Suspense fallback={<div className="min-h-screen bg-clinical-surface dark:bg-slate-950" />}>
+        <Routes>
       {/* Public Channels (No login required) */}
       <Route path="/login" element={<AuthPage />} />
       <Route path="/reservar" element={<PublicBookingPage />} />
@@ -200,6 +267,14 @@ export function AppRoutes() {
 
       {/* Technical Admin Console — Strictly Zero Patients/HCE (Design.md §9.3 / CA-03) */}
       <Route
+        path="/admin/metricas"
+        element={
+          <ProtectedRoleShell allowedRoles={["ADMIN"]}>
+            {() => <AdminMetricsDashboardView />}
+          </ProtectedRoleShell>
+        }
+      />
+      <Route
         path="/admin/usuarios"
         element={
           <ProtectedRoleShell allowedRoles={["ADMIN"]}>
@@ -235,7 +310,9 @@ export function AppRoutes() {
       {/* Root & Fallback */}
       <Route path="/" element={<RootRedirect />} />
       <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+        </Routes>
+      </Suspense>
+    </>
   );
 }
 

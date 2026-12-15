@@ -9,6 +9,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.core.config import get_settings
 from app.core.database import SessionLocal
+from app.domains.security_admin.models import UsuarioInterno
 from app.domains.security_admin.service import record_audit_event
 
 # Operational & clinical URL prefixes strictly forbidden to ADMIN (Design.md §2 & CA-03).
@@ -25,6 +26,7 @@ ADMIN_FORBIDDEN_PREFIXES: tuple[str, ...] = (
     "/api/v1/hce",
     "/api/v1/scheduling",
     "/api/v1/public/appointments",
+    "/api/v1/public/availability",
 )
 # Public architecture health probes remain exempt from auth/role segregation.
 STATUS_EXEMPT_PATHS: frozenset[str] = frozenset(
@@ -79,46 +81,57 @@ class AdminSegregationMiddleware:
             await self.app(scope, receive, send)
             return
 
-        if payload.get("typ") == "access" and payload.get("rol") == "ADMIN":
+        if payload.get("typ") == "access":
             user_uuid: UUID | None = None
             try:
                 user_uuid = UUID(str(payload.get("sub")))
             except ValueError:
                 user_uuid = None
 
-            method = scope.get("method", "GET")
-            try:
-                with SessionLocal() as db:
-                    record_audit_event(
-                        db,
-                        accion="INTENTO_403",
-                        id_usuario=user_uuid,
-                        metadata={
-                            "rol": "ADMIN",
-                            "path": path,
-                            "method": method,
-                            "reason": "CA-03 segregation middleware block",
-                        },
-                    )
-            except Exception:
-                self.logger.warning("Could not persist CA-03 audit event", exc_info=True)
+            is_admin = payload.get("rol") == "ADMIN"
+            if user_uuid is not None:
+                try:
+                    with SessionLocal() as db_check:
+                        db_user = db_check.get(UsuarioInterno, user_uuid)
+                        if db_user is not None:
+                            is_admin = db_user.rol == "ADMIN"
+                except Exception:
+                    pass
 
-            body = json.dumps(
-                {
-                    "detail": (
-                        "CA-03: Acceso denegado (403 Forbidden). El rol Administrador es estrictamente "
-                        "técnico y no tiene acceso a pacientes, agenda, sala de espera, handoff WA ni HCE."
-                    )
-                }
-            ).encode("utf-8")
-            await send(
-                {
-                    "type": "http.response.start",
-                    "status": 403,
-                    "headers": [(b"content-type", b"application/json")],
-                }
-            )
-            await send({"type": "http.response.body", "body": body})
-            return
+            if is_admin:
+                method = scope.get("method", "GET")
+                try:
+                    with SessionLocal() as db:
+                        record_audit_event(
+                            db,
+                            accion="INTENTO_403",
+                            id_usuario=user_uuid,
+                            metadata={
+                                "rol": "ADMIN",
+                                "path": path,
+                                "method": method,
+                                "reason": "CA-03 segregation middleware block",
+                            },
+                        )
+                except Exception:
+                    self.logger.warning("Could not persist CA-03 audit event", exc_info=True)
+
+                body = json.dumps(
+                    {
+                        "detail": (
+                            "CA-03: Acceso denegado (403 Forbidden). El rol Administrador es estrictamente "
+                            "técnico y no tiene acceso a pacientes, agenda, sala de espera, handoff WA ni HCE."
+                        )
+                    }
+                ).encode("utf-8")
+                await send(
+                    {
+                        "type": "http.response.start",
+                        "status": 403,
+                        "headers": [(b"content-type", b"application/json")],
+                    }
+                )
+                await send({"type": "http.response.body", "body": body})
+                return
 
         await self.app(scope, receive, send)

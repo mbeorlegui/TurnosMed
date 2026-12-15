@@ -497,7 +497,7 @@ export function MedicalHceView() {
                     <button
                       type="button"
                       onClick={() => setShowBasalForm((v) => !v)}
-                      className="inline-flex items-center gap-1 rounded-md bg-clinical-teal px-2.5 py-1 text-xs font-semibold text-white hover:bg-teal-800 dark:bg-teal-600"
+                      className="inline-flex items-center gap-1 rounded-md bg-clinical-teal px-2.5 py-1 text-xs font-semibold text-white hover:bg-teal-800 dark:bg-teal-700"
                     >
                       <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                       Registrar
@@ -617,7 +617,8 @@ export function MedicalHceView() {
                         />
                         <input
                           type="text"
-                          placeholder="Fecha aproximada (ej. 2019)"
+                          maxLength={20}
+                          placeholder="Fecha aprox. (ej. 2019, 05/2019 o 15/05/2019)"
                           value={antecedentForm.fecha_aproximada}
                           onChange={(e) =>
                             setAntecedentForm((f) => ({ ...f, fecha_aproximada: e.target.value }))
@@ -661,7 +662,7 @@ export function MedicalHceView() {
                       <button
                         type="submit"
                         disabled={savingBasal}
-                        className="rounded-md bg-clinical-teal px-3 py-1 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-60 dark:bg-teal-600"
+                        className="rounded-md bg-clinical-teal px-3 py-1 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-60 dark:bg-teal-700"
                       >
                         {savingBasal ? "Guardando..." : "Guardar"}
                       </button>
@@ -1016,7 +1017,7 @@ export function MedicalHceView() {
                           type="button"
                           disabled={savingDraft}
                           onClick={() => void handleCloseImmutable()}
-                          className="rounded-md bg-clinical-teal px-3.5 py-1.5 font-semibold text-white hover:bg-teal-800 dark:bg-teal-600"
+                          className="rounded-md bg-clinical-teal px-3.5 py-1.5 font-semibold text-white hover:bg-teal-800 dark:bg-teal-700"
                         >
                           Sí, Firmar y Cerrar Inmutable
                         </button>
@@ -1037,7 +1038,7 @@ export function MedicalHceView() {
                         type="button"
                         disabled={savingDraft || !motivoConsulta.trim() || !evolucionTexto.trim()}
                         onClick={() => setConfirmCloseOpen(true)}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-clinical-teal px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 dark:bg-teal-600 dark:hover:bg-teal-500"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-clinical-teal px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 dark:bg-teal-700 dark:hover:bg-teal-600"
                       >
                         <Lock className="h-3.5 w-3.5" aria-hidden="true" />
                         Cerrar Inmutable
@@ -1137,7 +1138,7 @@ export function MedicalHceView() {
                             <button
                               type="submit"
                               disabled={savingAddendum}
-                              className="rounded-md bg-clinical-teal px-3 py-1 text-xs font-semibold text-white hover:bg-teal-800 dark:bg-teal-600"
+                              className="rounded-md bg-clinical-teal px-3 py-1 text-xs font-semibold text-white hover:bg-teal-800 dark:bg-teal-700"
                             >
                               {savingAddendum ? "Firmando..." : "Registrar Adenda"}
                             </button>

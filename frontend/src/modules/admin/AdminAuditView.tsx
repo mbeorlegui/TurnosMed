@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { Activity, AlertCircle, FileSearch, RefreshCw, ShieldCheck } from "lucide-react";
 
 import { TableSkeleton } from "../../components/Skeleton";
@@ -37,12 +38,14 @@ export function AdminAuditView() {
     void loadData();
   }, [loadData]);
 
-  const metrics = telemetry?.metrics as
-    | {
-        http?: { total_requests?: number; error_requests?: number; avg_latency_ms?: number };
-        llm?: { total_calls?: number; total_tokens?: number; fallback_count?: number };
-      }
-    | undefined;
+  const metrics = telemetry?.metrics;
+  const httpStatusClasses = metrics?.http?.status_classes;
+  const httpErrorCount =
+    typeof metrics?.http?.error_requests === "number"
+      ? metrics.http.error_requests
+      : (httpStatusClasses?.["4xx"] ?? 0) + (httpStatusClasses?.["5xx"] ?? 0);
+  const httpAvgLatencyMs = metrics?.http?.latency?.avg_ms ?? 0;
+  const llmFallbackCount = metrics?.llm?.fallback_triggers ?? 0;
 
   return (
     <div className="mx-auto max-w-6xl space-y-5 p-4 sm:p-6">
@@ -84,10 +87,18 @@ export function AdminAuditView() {
               <Activity className="h-4 w-4 text-clinical-teal dark:text-teal-400" aria-hidden="true" />
               Telemetría Operativa en Vivo
             </div>
-            <span className="inline-flex items-center gap-1 text-xs text-teal-700 dark:text-teal-300">
-              <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-              {telemetry.privacy_notice}
-            </span>
+            <div className="flex items-center gap-3">
+              <span className="inline-flex items-center gap-1 text-xs text-teal-700 dark:text-teal-300">
+                <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                {telemetry.privacy_notice}
+              </span>
+              <Link
+                to="/admin/metricas"
+                className="text-xs font-semibold text-clinical-teal underline-offset-4 hover:underline dark:text-teal-400"
+              >
+                Ver panel completo →
+              </Link>
+            </div>
           </div>
 
           <dl className="mt-3 grid grid-cols-2 gap-4 text-xs sm:grid-cols-3 lg:grid-cols-6">
@@ -100,13 +111,13 @@ export function AdminAuditView() {
             <div>
               <dt className="text-slate-500">Errores HTTP</dt>
               <dd className="mt-0.5 font-mono text-base font-bold tabular-nums text-slate-900 dark:text-slate-100">
-                {metrics?.http?.error_requests ?? 0}
+                {httpErrorCount}
               </dd>
             </div>
             <div>
               <dt className="text-slate-500">Latencia Promedio</dt>
               <dd className="mt-0.5 font-mono text-base font-bold tabular-nums text-slate-900 dark:text-slate-100">
-                {Number(metrics?.http?.avg_latency_ms ?? 0).toFixed(1)} ms
+                {Number(httpAvgLatencyMs).toFixed(1)} ms
               </dd>
             </div>
             <div>
@@ -124,7 +135,7 @@ export function AdminAuditView() {
             <div>
               <dt className="text-slate-500">Fallbacks LLM</dt>
               <dd className="mt-0.5 font-mono text-base font-bold tabular-nums text-slate-900 dark:text-slate-100">
-                {metrics?.llm?.fallback_count ?? 0}
+                {llmFallbackCount}
               </dd>
             </div>
           </dl>
@@ -145,10 +156,25 @@ export function AdminAuditView() {
             className="rounded-md border border-clinical-border bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
           >
             <option value="">Todas las acciones</option>
-            <option value="INTENTO_403">INTENTO_403 (Segregación)</option>
-            <option value="LOGIN_2FA_OK">LOGIN_2FA_OK</option>
-            <option value="ADMIN_UPDATE_PARAMS">ADMIN_UPDATE_PARAMS</option>
+            <option value="INTENTO_403">INTENTO_403 (Segregación CA-03)</option>
+            <option value="LOGIN_2FA_EXITOSO">LOGIN_2FA_EXITOSO</option>
+            <option value="LOGIN_EXITOSO_MISMO_DIA">LOGIN_EXITOSO_MISMO_DIA</option>
+            <option value="LOGIN_FALLIDO">LOGIN_FALLIDO</option>
+            <option value="2FA_FALLIDO">2FA_FALLIDO</option>
+            <option value="LOGOUT">LOGOUT</option>
+            <option value="SESION_EXPIRADA_TIMEOUT">SESION_EXPIRADA_TIMEOUT</option>
+            <option value="CAMBIO_PASSWORD_EXITOSO">CAMBIO_PASSWORD_EXITOSO</option>
+            <option value="ADMIN_CREAR_USUARIO">ADMIN_CREAR_USUARIO</option>
+            <option value="ADMIN_ACTUALIZAR_USUARIO">ADMIN_ACTUALIZAR_USUARIO</option>
+            <option value="ADMIN_ACTUALIZAR_PARAMETROS">ADMIN_ACTUALIZAR_PARAMETROS</option>
+            <option value="LEER_HCE">LEER_HCE</option>
+            <option value="CERRAR_EVOLUCION_INMUTABLE">CERRAR_EVOLUCION_INMUTABLE</option>
+            <option value="CREAR_ADENDA_HCE">CREAR_ADENDA_HCE</option>
+            <option value="AUTOGUARDADO_TIMEOUT_H01">AUTOGUARDADO_TIMEOUT_H01</option>
+            <option value="DESCARGAR_ADJUNTO_CLINICO">DESCARGAR_ADJUNTO_CLINICO</option>
+            <option value="CANCELAR_JORNADA_H03">CANCELAR_JORNADA_H03</option>
             <option value="BACKUP_MANUAL">BACKUP_MANUAL</option>
+            <option value="BACKUP_AUTOMATICO">BACKUP_AUTOMATICO</option>
             <option value="RESTAURAR_BACKUP_MODO1">RESTAURAR_BACKUP_MODO1</option>
             <option value="RESTAURAR_BACKUP_MODO2">RESTAURAR_BACKUP_MODO2</option>
           </select>
@@ -173,7 +199,7 @@ export function AdminAuditView() {
               </thead>
               <tbody className="divide-y divide-clinical-border dark:divide-slate-800">
                 {audit.map((ev) => (
-                  <tr key={ev.id_auditoria}>
+                  <tr key={ev.id_auditoria} className="cv-auto-row">
                     <td className="whitespace-nowrap px-4 py-2.5 font-mono tabular-nums text-slate-600 dark:text-slate-300">
                       {formatDateTimeAR(ev.fecha_hora)}
                     </td>

@@ -17,23 +17,20 @@ import { TurnosMedLogo, TurnosMedMark } from "../../components/TurnosMedLogo";
 import { useAuth } from "../../context/AuthContext";
 import { useTheme } from "../../context/ThemeContext";
 import { apiChangePassword, apiLogin, apiVerify2FA } from "../../lib/api";
+import { homeRouteForUser } from "../../lib/routes";
 import type { UserPublic } from "../../types/api";
+
+export { homeRouteForUser };
 
 type AuthStep = "LOGIN" | "2FA" | "PASSWORD_EXPIRED";
 
 const DEMO_ACCOUNTS = [
-  { label: "Recepción estándar", email: "recepcion@turnosmed.local", role: "Agenda, Sala y Handoff WA" },
-  { label: "Recepción + HCE (Lectura)", email: "recepcion.hce@turnosmed.local", role: "Permiso ABAC solo lectura" },
+  { label: "Ana Gómez · Recepción", email: "recepcion@turnosmed.local", role: "Recepcionista (permiso HCE configurable por Admin)" },
+  { label: "Lucas Medina · Recepción", email: "recepcion.hce@turnosmed.local", role: "Recepcionista (seed con Lectura HCE ABAC)" },
   { label: "Dr. Martín Gómez", email: "dr.gomez@turnosmed.local", role: "Médico · MN-114520 (HCE)" },
   { label: "Dra. Valeria Paz", email: "dra.paz@turnosmed.local", role: "Médico · MN-128904 (HCE)" },
   { label: "Administrador Técnico", email: "admin@turnosmed.local", role: "Configuración, Bot y Backups" },
 ];
-
-export function homeRouteForUser(user: UserPublic): string {
-  if (user.rol === "ADMIN") return "/admin/usuarios";
-  if (user.rol === "MEDICO") return "/medico/agenda";
-  return "/recepcion/agenda";
-}
 
 export function AuthPage() {
   const { establishSession, sessionNotice, clearSessionNotice } = useAuth();
@@ -298,7 +295,7 @@ export function AuthPage() {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-clinical-teal px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-teal-800 disabled:opacity-60 dark:bg-teal-600 dark:hover:bg-teal-500"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-clinical-teal px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-teal-800 disabled:opacity-60 dark:bg-teal-700 dark:hover:bg-teal-600"
                 >
                   <Lock className="h-4 w-4" aria-hidden="true" />
                   {submitting ? "Verificando credenciales..." : "Ingresar"}
@@ -357,7 +354,7 @@ export function AuthPage() {
                   <button
                     type="submit"
                     disabled={submitting || totpCode.length !== 6}
-                    className="inline-flex items-center gap-2 rounded-lg bg-clinical-teal px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60 dark:bg-teal-600 dark:hover:bg-teal-500"
+                    className="inline-flex items-center gap-2 rounded-lg bg-clinical-teal px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60 dark:bg-teal-700 dark:hover:bg-teal-600"
                   >
                     <KeyRound className="h-4 w-4" aria-hidden="true" />
                     {submitting ? "Validando 2FA..." : "Confirmar código 2FA"}
@@ -427,7 +424,7 @@ export function AuthPage() {
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="rounded-lg bg-clinical-teal px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60 dark:bg-teal-600 dark:hover:bg-teal-500"
+                    className="rounded-lg bg-clinical-teal px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60 dark:bg-teal-700 dark:hover:bg-teal-600"
                   >
                     {submitting ? "Actualizando..." : "Guardar nueva contraseña"}
                   </button>
@@ -469,38 +466,40 @@ export function AuthPage() {
               </div>
             </div>
 
-            <div className="rounded-xl border border-clinical-border bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-50">
-                  Cuentas de Prueba (Seed Local)
-                </h2>
-                <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
-                  TurnosMed!2026
-                </span>
+            {import.meta.env.VITE_DEMO_MODE === "true" && (
+              <div className="rounded-xl border border-clinical-border bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-50">
+                    Cuentas de Prueba (Seed Local)
+                  </h2>
+                  <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
+                    TurnosMed!2026
+                  </span>
+                </div>
+                <div className="mt-3 divide-y divide-clinical-border dark:divide-slate-800">
+                  {DEMO_ACCOUNTS.map((acc) => (
+                    <button
+                      key={acc.email}
+                      type="button"
+                      onClick={() => {
+                        resetToLogin();
+                        setEmail(acc.email);
+                        setPassword("TurnosMed!2026");
+                      }}
+                      className="flex w-full items-center justify-between gap-2 py-2 text-left text-xs transition hover:text-clinical-teal dark:hover:text-teal-300"
+                    >
+                      <div>
+                        <div className="font-semibold text-slate-800 dark:text-slate-100">{acc.label}</div>
+                        <div className="text-slate-500 dark:text-slate-400">{acc.role}</div>
+                      </div>
+                      <span className="shrink-0 font-mono text-[11px] text-clinical-teal dark:text-teal-400">
+                        Cargar
+                      </span>
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div className="mt-3 divide-y divide-clinical-border dark:divide-slate-800">
-                {DEMO_ACCOUNTS.map((acc) => (
-                  <button
-                    key={acc.email}
-                    type="button"
-                    onClick={() => {
-                      resetToLogin();
-                      setEmail(acc.email);
-                      setPassword("TurnosMed!2026");
-                    }}
-                    className="flex w-full items-center justify-between gap-2 py-2 text-left text-xs transition hover:text-clinical-teal dark:hover:text-teal-300"
-                  >
-                    <div>
-                      <div className="font-semibold text-slate-800 dark:text-slate-100">{acc.label}</div>
-                      <div className="text-slate-500 dark:text-slate-400">{acc.role}</div>
-                    </div>
-                    <span className="shrink-0 font-mono text-[11px] text-clinical-teal dark:text-teal-400">
-                      Cargar
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
+            )}
           </aside>
         </div>
       </main>

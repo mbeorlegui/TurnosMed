@@ -3,11 +3,11 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>TurnosMed · Gestión de Turnos, Sala de Espera e HCE</title>
     <meta
       name="description"
-      content="TurnosMed — Sistema de Gestión de Turnos Multicanal, Sala de Espera e Historia Clínica Electrónica."
+      content="TurnosMed: gestión de turnos médicos, sala de espera, derivaciones WhatsApp e historia clínica electrónica."
     />
+    <title>TurnosMed · Gestión de Turnos, Sala de Espera e HCE</title>
     <meta name="theme-color" content="#0F172A" />
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -16,9 +16,38 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
+      rel="preload"
+      as="style"
+      fetchpriority="low"
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
+      onload="this.onload=null;this.rel='stylesheet'"
     />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
+    <style>
+      @font-face {
+        font-family: "Inter Fallback";
+        src: local("Arial"), local("Helvetica Neue"), local("Segoe UI");
+        size-adjust: 107%;
+        ascent-override: 90%;
+        descent-override: 22%;
+        line-gap-override: 0%;
+      }
+      body {
+        margin: 0;
+        background-color: #f8fafc;
+        color: #0f172a;
+        font-family: "Inter", "Inter Fallback", system-ui, -apple-system, sans-serif;
+      }
+      .dark body {
+        background-color: #020617;
+        color: #f1f5f9;
+      }
+    </style>
     <script>
       (function () {
         try {

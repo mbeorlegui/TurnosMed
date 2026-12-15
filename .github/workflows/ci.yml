@@ -43,15 +43,7 @@ jobs:
       - name: Escaneo de patrones de secretos expuestos en archivos versionados
         run: |
           set -euo pipefail
-          HITS="$(
-            git grep -I -n -E '(gsk_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9_-]{20,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----)' \
-              -- . ':!.githooks/pre-commit' ':!.github/workflows/ci.yml' || true
-          )"
-          if [ -n "$HITS" ]; then
-            echo "::error::Posibles credenciales o claves privadas detectadas en el repositorio (OWASP API3):"
-            echo "$HITS"
-            exit 1
-          fi
+          python3 scripts/audit-secrets.py
 
       - name: Validar sintaxis de Docker Compose
         run: docker compose config -q
@@ -241,7 +233,7 @@ jobs:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
           NETLIFY_SITE_ID: ${{ vars.NETLIFY_SITE_ID || '803e350c-fbfc-4c51-b5aa-69ecec8ac873' }}
         run: |
-          npx --yes netlify-cli@latest deploy \
+          npx --yes netlify-cli@17.38.1 deploy \
             --prod \
             --dir=frontend/dist \
             --site="$NETLIFY_SITE_ID" \

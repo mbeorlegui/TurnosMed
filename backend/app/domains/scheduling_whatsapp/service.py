@@ -8,7 +8,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from uuid import UUID
 
 from fastapi import HTTPException, status
-from sqlalchemy import and_, or_, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -50,6 +50,7 @@ from app.domains.security_admin.models import UsuarioInterno
 from app.domains.security_admin.service import get_or_create_parameters, record_audit_event
 
 HOLD_TTL_MINUTES = 5
+MAX_ACTIVE_PUBLIC_HOLDS_PER_DNI = 3
 
 ACTIVE_OCCUPYING_STATES: tuple[str, ...] = (
     "SOLICITADO",
@@ -409,6 +410,17 @@ def list_blocks(db: Session, *, professional_id: UUID | None = None) -> list[Blo
 
 
 def create_block(db: Session, payload: BloqueoAgendaCreate, actor: UsuarioInterno) -> BloqueoAgenda:
+    if actor.rol == "MEDICO" and payload.id_profesional != actor.id_usuario:
+        record_audit_event(
+            db,
+            accion="INTENTO_403",
+            id_usuario=actor.id_usuario,
+            metadata={"rol": actor.rol, "reason": "BUG-24 cross-doctor block creation blocked"},
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Un médico solo puede crear bloqueos sobre su propia agenda.",
+        )
     _validate_active_medico(db, payload.id_profesional)
     block = BloqueoAgenda(
         id_profesional=payload.id_profesional,
@@ -423,10 +435,21 @@ def create_block(db: Session, payload: BloqueoAgendaCreate, actor: UsuarioIntern
     return block
 
 
-def delete_block(db: Session, block_id: UUID) -> None:
+def delete_block(db: Session, block_id: UUID, actor: UsuarioInterno | None = None) -> None:
     block = db.get(BloqueoAgenda, block_id)
     if block is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Bloqueo de agenda no encontrado.")
+    if actor is not None and actor.rol == "MEDICO" and block.id_profesional != actor.id_usuario:
+        record_audit_event(
+            db,
+            accion="INTENTO_403",
+            id_usuario=actor.id_usuario,
+            metadata={"rol": actor.rol, "id_bloqueo": str(block_id), "reason": "BUG-24 cross-doctor block delete blocked"},
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Un médico solo puede eliminar bloqueos de su propia agenda.",
+        )
     db.delete(block)
     db.commit()
 
@@ -714,6 +737,26 @@ def create_public_hold(db: Session, payload: PublicHoldRequest) -> TurnoResponse
         )
         db.add(patient)
         db.flush()
+    else:
+        active_holds = (
+            db.scalar(
+                select(func.count())
+                .select_from(Turno)
+                .where(
+                    Turno.id_paciente == patient.id_paciente,
+                    Turno.estado == "SOLICITADO",
+                )
+            )
+            or 0
+        )
+        if active_holds >= MAX_ACTIVE_PUBLIC_HOLDS_PER_DNI:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=(
+                    f"Ya tenés {MAX_ACTIVE_PUBLIC_HOLDS_PER_DNI} reservas temporales pendientes (TTL 5m). "
+                    "Confirmá o cancelá alguna antes de bloquear otro horario."
+                ),
+            )
 
     turno = Turno(
         id_paciente=patient.id_paciente,
@@ -814,7 +857,11 @@ def confirm_public_attendance(
 
 
 def cancel_public_appointment(
-    db: Session, turno_id: UUID, payload: PublicCancelRequest
+    db: Session,
+    turno_id: UUID,
+    payload: PublicCancelRequest,
+    *,
+    create_handoff: bool = True,
 ) -> PublicCancelResponse:
     """Cancel from public Web/Bot enforcing configurable RN-06 cancellation window."""
     now_utc = datetime.now(timezone.utc)
@@ -858,6 +905,19 @@ def cancel_public_appointment(
         )
 
     # Less than RN-06 window -> reject automatic cancellation and create Reception Handoff ticket (CA-02)
+    detail_msg = (
+        f"RN-06: No es posible cancelar automáticamente faltando menos de "
+        f"{params.horas_limite_cancelacion_bot} hs. Tu solicitud fue derivada a Recepción."
+    )
+    if not create_handoff:
+        return PublicCancelResponse(
+            cancelled_automatically=False,
+            estado=turno.estado,
+            handoff_created=False,
+            handoff_session_id=None,
+            detail=detail_msg,
+        )
+
     handoff = SesionWhatsAppHandoff(
         id_paciente=patient.id_paciente,
         telefono_whatsapp=patient.telefono_whatsapp,
@@ -881,10 +941,7 @@ def cancel_public_appointment(
         estado=turno.estado,
         handoff_created=True,
         handoff_session_id=handoff.id_sesion,
-        detail=(
-            f"RN-06: No es posible cancelar automáticamente faltando menos de "
-            f"{params.horas_limite_cancelacion_bot} hs. Tu solicitud fue derivada a Recepción."
-        ),
+        detail=detail_msg,
     )
 
 
@@ -899,10 +956,27 @@ def create_internal_appointment(
     _validate_active_medico(db, payload.id_profesional)
 
     slot_dt = _ensure_aware(payload.fecha_hora_inicio).astimezone(timezone.utc)
+    if slot_dt < now_utc - timedelta(minutes=5):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No se pueden agendar turnos en fechas u horarios pasados.",
+        )
+
+    resolved_specialty_id = payload.id_especialidad
+    if not payload.es_sobreturno:
+        matched_agenda = _find_matching_schedule_and_check_blocks(
+            db,
+            professional_id=payload.id_profesional,
+            slot_dt=slot_dt,
+            specialty_id=payload.id_especialidad,
+        )
+        if resolved_specialty_id is None:
+            resolved_specialty_id = matched_agenda.id_especialidad
+
     turno = Turno(
         id_paciente=patient.id_paciente,
         id_profesional=payload.id_profesional,
-        id_especialidad=payload.id_especialidad,
+        id_especialidad=resolved_specialty_id,
         fecha_hora_inicio=slot_dt,
         duracion_minutos=payload.duracion_minutos,
         es_sobreturno=payload.es_sobreturno,  # RN-01: allowed for RECEPCIONISTA & MEDICO
@@ -979,6 +1053,27 @@ def transition_appointment(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Solo el rol MEDICO puede finalizar una atención (RN-03).",
+        )
+
+    if (
+        actor.rol == "MEDICO"
+        and turno.id_profesional != actor.id_usuario
+        and nuevo_estado in ("EN_ATENCION", "FINALIZADO", "CANCELADO", "AUSENTE")
+    ):
+        record_audit_event(
+            db,
+            accion="INTENTO_403",
+            id_usuario=actor.id_usuario,
+            metadata={
+                "rol": actor.rol,
+                "id_turno": str(turno.id_turno),
+                "nuevo_estado": nuevo_estado,
+                "reason": "BUG-24 cross-doctor appointment transition blocked",
+            },
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Un médico solo puede operar sobre turnos asignados a su propia agenda.",
         )
 
     now_utc = datetime.now(timezone.utc)
@@ -1058,6 +1153,17 @@ def cancel_professional_day(
     db: Session, payload: CancelDayRequest, actor: UsuarioInterno
 ) -> CancelDayResponse:
     """H-03: Block full day, move active appointments to REPROGRAMACION_PENDIENTE, and queue priority WA handoffs."""
+    if actor.rol == "MEDICO" and payload.id_profesional != actor.id_usuario:
+        record_audit_event(
+            db,
+            accion="INTENTO_403",
+            id_usuario=actor.id_usuario,
+            metadata={"rol": actor.rol, "reason": "BUG-24 cross-doctor cancel-day blocked"},
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Un médico solo puede cancelar su propia jornada (H-03).",
+        )
     prof = _validate_active_medico(db, payload.id_profesional)
     day_start, day_end = _day_bounds_ar(payload.fecha)
 

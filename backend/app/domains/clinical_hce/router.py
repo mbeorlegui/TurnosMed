@@ -1,7 +1,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, File, Form, Query, UploadFile, status
+from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile, status
 
 from app.domains.clinical_hce.schemas import (
     AdendaCreate,
@@ -23,6 +23,7 @@ from app.domains.clinical_hce.schemas import (
     SignedDownloadUrlResponse,
 )
 from app.domains.clinical_hce.service import (
+    MAX_ATTACHMENT_BYTES,
     autosave_evolution_on_timeout,
     close_evolution_immutable,
     create_allergy,
@@ -52,6 +53,24 @@ from app.domains.security_admin.dependencies import (
 TAG_CLINICAL = "Dominio 3 · Historia Clínica Electrónica (clinical_hce)"
 
 router = APIRouter(tags=[TAG_CLINICAL])
+
+
+async def _read_attachment_bounded(upload: UploadFile) -> bytes:
+    """BUG-29 / OWASP API4: Read upload in 64KB chunks and abort immediately with 413 if > 10 MB."""
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = await upload.read(65536)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > MAX_ATTACHMENT_BYTES:
+            raise HTTPException(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail="RN-05: El archivo supera el tamaño máximo permitido de 10 MB.",
+            )
+        chunks.append(chunk)
+    return b"".join(chunks)
 
 
 @router.get(
@@ -229,7 +248,7 @@ async def clinical_upload_attachment(
     categoria: Annotated[CategoriaDocumento, Form()] = "ADMINISTRATIVO",
     id_turno: Annotated[UUID | None, Form()] = None,
 ) -> DocumentoAdjuntoResponse:
-    content = await file.read()
+    content = await _read_attachment_bounded(file)
     canal = "MEDICO" if actor.rol == "MEDICO" else "RECEPCION"
     return upload_attachment(
         db,
@@ -285,7 +304,7 @@ async def public_upload_appointment_attachment(
     categoria: Annotated[CategoriaDocumento, Form()] = "ADMINISTRATIVO",
     canal: Annotated[str, Form()] = "WEB",
 ) -> DocumentoAdjuntoResponse:
-    content = await file.read()
+    content = await _read_attachment_bounded(file)
     return upload_public_appointment_attachment(
         db,
         turno_id=turno_id,

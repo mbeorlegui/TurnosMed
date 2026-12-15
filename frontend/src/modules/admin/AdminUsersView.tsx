@@ -243,10 +243,14 @@ export function AdminUsersView() {
           <div className="inline-flex rounded-lg border border-clinical-border bg-white p-0.5 dark:border-slate-700 dark:bg-slate-900">
             <button
               type="button"
-              onClick={() => setTab("USUARIOS")}
+              onClick={() => {
+                setTab("USUARIOS");
+                setError(null);
+                setFeedback(null);
+              }}
               className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
                 tab === "USUARIOS"
-                  ? "bg-clinical-teal text-white dark:bg-teal-600"
+                  ? "bg-clinical-teal text-white dark:bg-teal-700"
                   : "text-slate-600 hover:text-slate-900 dark:text-slate-300"
               }`}
             >
@@ -254,10 +258,14 @@ export function AdminUsersView() {
             </button>
             <button
               type="button"
-              onClick={() => setTab("AGENDAS_BASE")}
+              onClick={() => {
+                setTab("AGENDAS_BASE");
+                setError(null);
+                setFeedback(null);
+              }}
               className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
                 tab === "AGENDAS_BASE"
-                  ? "bg-clinical-teal text-white dark:bg-teal-600"
+                  ? "bg-clinical-teal text-white dark:bg-teal-700"
                   : "text-slate-600 hover:text-slate-900 dark:text-slate-300"
               }`}
             >
@@ -268,7 +276,7 @@ export function AdminUsersView() {
             <button
               type="button"
               onClick={() => setShowUserForm((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-clinical-teal px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-800 dark:bg-teal-600"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-clinical-teal px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-800 dark:bg-teal-700"
             >
               <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
               Nuevo Usuario
@@ -409,7 +417,7 @@ export function AdminUsersView() {
                 <button
                   type="submit"
                   disabled={savingUser}
-                  className="rounded-md bg-clinical-teal px-4 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-60 dark:bg-teal-600"
+                  className="rounded-md bg-clinical-teal px-4 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-60 dark:bg-teal-700"
                 >
                   {savingUser ? "Creando..." : "Crear Usuario"}
                 </button>
@@ -516,7 +524,7 @@ export function AdminUsersView() {
                 />
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-1 rounded-md bg-clinical-teal px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 dark:bg-teal-600"
+                  className="inline-flex items-center gap-1 rounded-md bg-clinical-teal px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 dark:bg-teal-700"
                 >
                   <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                   Agregar
@@ -594,7 +602,7 @@ export function AdminUsersView() {
               />
               <button
                 type="submit"
-                className="rounded-md bg-clinical-teal px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 dark:bg-teal-600"
+                className="rounded-md bg-clinical-teal px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 dark:bg-teal-700"
               >
                 + Agregar Franja
               </button>

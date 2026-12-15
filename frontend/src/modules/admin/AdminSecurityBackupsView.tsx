@@ -415,7 +415,7 @@ export function AdminSecurityBackupsView() {
           <button
             type="submit"
             disabled={savingSec}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-clinical-teal px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-60 dark:bg-teal-600"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-clinical-teal px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-60 dark:bg-teal-700"
           >
             <Save className="h-3.5 w-3.5" aria-hidden="true" />
             {savingSec ? "Guardando..." : "Guardar Políticas"}
@@ -553,7 +553,7 @@ export function AdminSecurityBackupsView() {
             <button
               type="submit"
               disabled={runningBackup}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-clinical-teal px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60 dark:bg-teal-600"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-clinical-teal px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60 dark:bg-teal-700"
             >
               <DatabaseBackup className="h-4 w-4" aria-hidden="true" />
               {runningBackup ? "Cifrando y subiendo a bóveda..." : "Ejecutar Copia de Seguridad Manual Ahora"}
@@ -579,7 +579,7 @@ export function AdminSecurityBackupsView() {
               onClick={() => setRestoreTab("MODE2")}
               className={`rounded-md px-3 py-1.5 text-xs font-semibold ${
                 restoreTab === "MODE2"
-                  ? "bg-clinical-teal text-white dark:bg-teal-600"
+                  ? "bg-clinical-teal text-white dark:bg-teal-700"
                   : "text-slate-600 dark:text-slate-300"
               }`}
             >
@@ -667,7 +667,7 @@ export function AdminSecurityBackupsView() {
               <button
                 type="submit"
                 disabled={runningRestore}
-                className="rounded-lg bg-clinical-teal px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-60 dark:bg-teal-600"
+                className="rounded-lg bg-clinical-teal px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-60 dark:bg-teal-700"
               >
                 {runningRestore ? "Descifrando y comparando..." : "1. Previsualizar Diferencias (Solo Métricas)"}
               </button>
@@ -718,7 +718,7 @@ export function AdminSecurityBackupsView() {
                 type="button"
                 disabled={runningRestore}
                 onClick={() => void handleMode2Apply()}
-                className="rounded-md bg-clinical-teal px-4 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 dark:bg-teal-600"
+                className="rounded-md bg-clinical-teal px-4 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 dark:bg-teal-700"
               >
                 2. Confirmar y Aplicar Actualización Diferencial
               </button>

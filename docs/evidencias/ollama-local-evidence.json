@@ -1,0 +1,24 @@
+{
+    "collected_at":  "2026-12-10T00:32:39.4540260Z",
+    "provider":  "ollama",
+    "endpoint":  "http://127.0.0.1:11434/api/chat",
+    "http_status":  200,
+    "model":  "gemma4:e2b",
+    "model_metadata":  {
+                           "name":  "gemma4:e2b",
+                           "size_gb":  4.27,
+                           "parameter_size":  "4.6B",
+                           "quantization_level":  "Q4_K_M",
+                           "family":  "gemma4"
+                       },
+    "latency_ms":  87556.24,
+    "usage":  {
+                  "prompt_tokens":  432,
+                  "completion_tokens":  283,
+                  "total_tokens":  715,
+                  "tokens_per_second":  3.65,
+                  "cost_usd":  0
+              },
+    "prompt":  "A partir del esquema PostgreSQL de TurnosMed:\n1) Escribi una consulta SQL valida en PostgreSQL para listar los turnos activos de hoy de un profesional ordenados por fecha_hora_inicio, excluyendo CANCELADO y REPROGRAMACION_PENDIENTE, sin tocar tablas de HCE (respetando RN-04).\n2) Explica en 2 oraciones por que el indice unico parcial sobre TURNOS evita colisiones simultaneas entre WhatsApp y Web (RN-02) sin bloquear sobreturnos (RN-01).",
+    "response":  "## Respuesta Técnica PostgreSQL para TurnosMed\n\n### 1) Consulta SQL\n\n```sql\nSELECT\n    T.id,\n    P.nombre AS nombre_paciente,\n    P.apellido AS apellido_paciente,\n    T.fecha_hora_inicio,\n    T.estado\nFROM\n    TURNOS T\nJOIN\n    PACIENTES P ON T.id_paciente = P.id\nWHERE\n    T.estado \u003c\u003e \u0027CANCELADO\u0027\n    AND T.estado \u003c\u003e \u0027REPROGRAMACION_PENDIENTE\u0027\n    AND T.fecha_hora_inicio \u003e= CURRENT_DATE\nORDER BY\n    T.fecha_hora_inicio;\n```\n\n### 2) Explicación del Índice Único Parcial\n\nEl índice único parcial `UNIQUE (id_profesional, fecha_hora_inicio) WHERE es_sobreturno = false AND estado NOT IN (\u0027CANCELADO\u0027, \u0027REPROGRAMACION_PENDIENTE\u0027)` garantiza la unicidad de la combinación profesional/hora de inicio solo para turnos operativos. Esto permite que múltiples sistemas (WhatsApp y Web) accedan y registren la disponibilidad de un profesional simultáneamente sin generar conflictos de inserción, mientras que la exclusión de `es_sobreturno = false` asegura que los turnos de sobreturno no interfieran con la lógica de disponibilidad estándar."
+}

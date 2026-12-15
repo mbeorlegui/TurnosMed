@@ -14,7 +14,7 @@ from app.core.branding import FAVICON_SVG, HORIZONTAL_LOGO_SVG
 from app.core.config import get_settings
 from app.core.database import check_database_health
 from app.core.logging import configure_logging
-from app.core.middleware import StructuredLoggingMiddleware
+from app.core.middleware import SecurityHeadersMiddleware, StructuredLoggingMiddleware
 from app.core.rate_limit import RateLimitMiddleware
 from app.core.storage import check_storage_health, ensure_private_buckets
 from app.core.telemetry import telemetry_store
@@ -118,17 +118,18 @@ def create_app() -> FastAPI:
     )
 
     # Middleware order (Starlette executes last-added first):
-    # CORS -> StructuredLogging -> RateLimit (OWASP API4) -> AdminSegregation (CA-03) -> Routers
+    # CORS -> SecurityHeaders -> StructuredLogging -> RateLimit (OWASP API4) -> AdminSegregation (CA-03) -> Routers
     app.add_middleware(AdminSegregationMiddleware)
     app.add_middleware(RateLimitMiddleware)
     app.add_middleware(StructuredLoggingMiddleware)
+    app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins_list,
         allow_origin_regex=settings.cors_origin_regex,
         allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "Accept", "X-Request-ID"],
         expose_headers=[
             "X-Request-ID",
             "X-Response-Time-Ms",

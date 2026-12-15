@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Suspense, lazy, startTransition, useCallback, useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   AlertCircle,
@@ -36,11 +36,40 @@ import type {
   TurnoResponse,
   WaitingRoomResponse,
 } from "../../types/api";
-import { AdminAttachmentsDrawer } from "./AdminAttachmentsDrawer";
+const AdminAttachmentsDrawer = lazy(() =>
+  import("./AdminAttachmentsDrawer").then((m) => ({
+    default: m.AdminAttachmentsDrawer,
+  }))
+);
 
 interface ReceptionAgendaViewProps {
   doctorOnlyMode?: boolean;
   refreshSignal?: number;
+}
+
+function useIsDesktopMd(): boolean | null {
+  const [isDesktop, setIsDesktop] = useState<boolean | null>(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return null;
+    }
+    return window.matchMedia("(min-width: 768px)").matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return;
+    }
+    const mq = window.matchMedia("(min-width: 768px)");
+    const onChange = (ev: MediaQueryListEvent) => setIsDesktop(ev.matches);
+    setIsDesktop(mq.matches);
+    if (typeof mq.addEventListener === "function") {
+      mq.addEventListener("change", onChange);
+      return () => mq.removeEventListener("change", onChange);
+    }
+    return undefined;
+  }, []);
+
+  return isDesktop;
 }
 
 export function ReceptionAgendaView({
@@ -49,6 +78,7 @@ export function ReceptionAgendaView({
 }: ReceptionAgendaViewProps) {
   const { token, user } = useAuth();
   const navigate = useNavigate();
+  const isDesktopMd = useIsDesktopMd();
 
   const [selectedDate, setSelectedDate] = useState(todayIsoDate);
   const [selectedProfId, setSelectedProfId] = useState<string>(
@@ -96,16 +126,16 @@ export function ReceptionAgendaView({
     setError(null);
     const profFilter = doctorOnlyMode && user ? user.id_usuario : selectedProfId || undefined;
     try {
-      const [profs, pats, appts, wr] = await Promise.all([
+      const [profs, appts, wr] = await Promise.all([
         apiPublicProfessionals(),
-        apiListPatients(token, { limit: 100 }),
         apiListAppointments(token, { fecha: selectedDate, id_profesional: profFilter }),
         apiGetWaitingRoom(token, { fecha: selectedDate, id_profesional: profFilter }),
       ]);
-      setProfessionals(profs);
-      setPatients(pats);
-      setAppointments(appts);
-      setWaitingRoom(wr);
+      startTransition(() => {
+        setProfessionals(profs);
+        setAppointments(appts);
+        setWaitingRoom(wr);
+      });
 
       if (!doctorOnlyMode && profs.length > 0) {
         setNewTurno((prev) =>
@@ -138,6 +168,24 @@ export function ReceptionAgendaView({
   useEffect(() => {
     void loadData();
   }, [loadData, refreshSignal]);
+
+  // Load the 100-patient dropdown list asynchronously without blocking Agenda/WaitingRoom render
+  useEffect(() => {
+    if (!token) return;
+    let cancelled = false;
+    apiListPatients(token, { limit: 100 })
+      .then((pats) => {
+        if (!cancelled) {
+          startTransition(() => setPatients(pats));
+        }
+      })
+      .catch(() => {
+        // Non-blocking: agenda remains usable if patient list fails
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token, refreshSignal]);
 
   const handleWaitingAction = async (
     turnoId: string,
@@ -256,7 +304,7 @@ export function ReceptionAgendaView({
           <button
             type="button"
             onClick={() => setActivePanel((p) => (p === "TURNO" ? "NONE" : "TURNO"))}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-clinical-teal px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-clinical-teal px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-800 dark:bg-teal-700 dark:hover:bg-teal-600"
           >
             <CalendarPlus className="h-3.5 w-3.5" aria-hidden="true" />
             + Turno
@@ -489,7 +537,7 @@ export function ReceptionAgendaView({
               <button
                 type="submit"
                 disabled={submittingPanel}
-                className="rounded-md bg-clinical-teal px-4 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-60 dark:bg-teal-600"
+                className="rounded-md bg-clinical-teal px-4 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-60 dark:bg-teal-700"
               >
                 {submittingPanel
                   ? "Registrando..."
@@ -593,7 +641,7 @@ export function ReceptionAgendaView({
       {/* Main Split: Appointments Table + Live Waiting Room */}
       <div className="grid gap-5 xl:grid-cols-12">
         {/* Appointments Table */}
-        <section className="overflow-hidden rounded-xl border border-clinical-border bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 xl:col-span-8">
+        <section className="min-h-[70vh] overflow-hidden rounded-xl border border-clinical-border bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 xl:col-span-8">
           <div className="flex items-center justify-between border-b border-clinical-border px-4 py-3 dark:border-slate-800">
             <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
               Turnos del {selectedDate} ({appointments.length})
@@ -613,8 +661,132 @@ export function ReceptionAgendaView({
               </p>
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-left text-sm">
+            <>
+              {/* Mobile Cards (< md) so Estado & Acción Operativa never overflow on 375px viewports */}
+              {isDesktopMd !== true && (
+              <div className="divide-y divide-clinical-border dark:divide-slate-800 md:hidden">
+                {appointments.map((t, idx) => {
+                  const isBusy = busyId === t.id_turno;
+                  return (
+                    <article
+                      key={t.id_turno}
+                      className={`space-y-2.5 p-4 ${idx >= 4 ? "cv-auto-card" : ""}`}
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-sm font-bold tabular-nums text-slate-900 dark:text-slate-100">
+                            {formatTimeAR(t.fecha_hora_inicio)}
+                          </span>
+                          {t.es_sobreturno && (
+                            <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-amber-900 dark:bg-amber-950 dark:text-amber-300">
+                              Sobreturno
+                            </span>
+                          )}
+                        </div>
+                        <TurnoStatusPill estado={t.estado} />
+                      </div>
+
+                      <div>
+                        <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                          {t.paciente_nombre}
+                        </div>
+                        <div className="font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400">
+                          DNI {t.paciente_dni}
+                        </div>
+                        <div className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
+                          {t.profesional_nombre} · {t.especialidad_nombre ?? "Consulta"} ({t.canal_origen})
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {(t.estado === "RESERVADO" || t.estado === "CONFIRMADO") && (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => void handleWaitingAction(t.id_turno, "check-in")}
+                            className="rounded-md bg-clinical-teal px-2.5 py-1 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 dark:bg-teal-700"
+                          >
+                            Marcar Llegada
+                          </button>
+                        )}
+                        {t.estado === "RESERVADO" && (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => void handleQuickTransition(t.id_turno, "CONFIRMADO")}
+                            className="rounded-md border border-clinical-border px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                          >
+                            Confirmar
+                          </button>
+                        )}
+                        {t.estado === "EN_SALA_DE_ESPERA" && (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => void handleWaitingAction(t.id_turno, "call")}
+                            className="rounded-md bg-indigo-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                          >
+                            Pasar a Atención
+                          </button>
+                        )}
+                        {t.estado === "EN_ATENCION" && isMedico && (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => void handleWaitingAction(t.id_turno, "finish")}
+                            className="rounded-md bg-emerald-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+                          >
+                            Finalizar
+                          </button>
+                        )}
+                        {canReadHce && (
+                          <button
+                            type="button"
+                            onClick={() => openHce(t.id_paciente)}
+                            className="inline-flex items-center gap-1 rounded-md border border-clinical-teal/40 bg-teal-50 px-2 py-1 text-xs font-semibold text-clinical-teal hover:bg-teal-100 dark:border-teal-800 dark:bg-teal-950/50 dark:text-teal-300"
+                          >
+                            <ClipboardList className="h-3 w-3" aria-hidden="true" />
+                            HCE
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setAttContext({
+                              patientId: t.id_paciente,
+                              patientName: t.paciente_nombre,
+                              turnoId: t.id_turno,
+                            })
+                          }
+                          title="Ver adjuntos administrativos"
+                          className="inline-flex items-center gap-1 rounded-md border border-clinical-border px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                        >
+                          <Paperclip className="h-3 w-3" aria-hidden="true" />
+                          Orden
+                        </button>
+                        {(t.estado === "RESERVADO" ||
+                          t.estado === "CONFIRMADO" ||
+                          t.estado === "EN_SALA_DE_ESPERA") && (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => void handleWaitingAction(t.id_turno, "no-show")}
+                            className="rounded-md border border-clinical-border px-2 py-1 text-xs font-medium text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800"
+                          >
+                            Ausente
+                          </button>
+                        )}
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+              )}
+
+              {/* Desktop Table (>= md) */}
+              {isDesktopMd !== false && (
+              <div className="hidden overflow-x-auto md:block">
+                <table className="w-full border-collapse text-left text-sm">
                 <thead>
                   <tr className="border-b border-clinical-border bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-600 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-400">
                     <th className="px-3.5 py-2.5">Hora</th>
@@ -625,10 +797,13 @@ export function ReceptionAgendaView({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-clinical-border dark:divide-slate-800">
-                  {appointments.map((t) => {
+                  {appointments.map((t, idx) => {
                     const isBusy = busyId === t.id_turno;
                     return (
-                      <tr key={t.id_turno} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                      <tr
+                        key={t.id_turno}
+                        className={`hover:bg-slate-50/70 dark:hover:bg-slate-800/40 ${idx >= 8 ? "cv-auto-row" : ""}`}
+                      >
                         <td className="px-3.5 py-3 align-top">
                           <div className="font-mono text-sm font-bold tabular-nums text-slate-900 dark:text-slate-100">
                             {formatTimeAR(t.fecha_hora_inicio)}
@@ -665,7 +840,7 @@ export function ReceptionAgendaView({
                                 type="button"
                                 disabled={isBusy}
                                 onClick={() => void handleWaitingAction(t.id_turno, "check-in")}
-                                className="rounded-md bg-clinical-teal px-2.5 py-1 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 dark:bg-teal-600"
+                                className="rounded-md bg-clinical-teal px-2.5 py-1 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 dark:bg-teal-700"
                               >
                                 Marcar Llegada
                               </button>
@@ -744,13 +919,15 @@ export function ReceptionAgendaView({
                   })}
                 </tbody>
               </table>
-            </div>
+              </div>
+              )}
+            </>
           )}
         </section>
 
         {/* Live Waiting Room Side Panel (RF-05) */}
         <aside className="space-y-4 xl:col-span-4">
-          <section className="rounded-xl border border-clinical-border bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <section className="contain-panel rounded-xl border border-clinical-border bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
             <div className="flex items-center justify-between border-b border-clinical-border px-4 py-3 dark:border-slate-800">
               <div className="flex items-center gap-2">
                 <UserCheck className="h-4 w-4 text-clinical-teal dark:text-teal-400" aria-hidden="true" />
@@ -797,7 +974,7 @@ export function ReceptionAgendaView({
                               <button
                                 type="button"
                                 onClick={() => openHce(item.id_paciente)}
-                                className="rounded-md bg-clinical-teal px-2.5 py-1 text-xs font-semibold text-white hover:bg-teal-800 dark:bg-teal-600"
+                                className="rounded-md bg-clinical-teal px-2.5 py-1 text-xs font-semibold text-white hover:bg-teal-800 dark:bg-teal-700"
                               >
                                 Abrir HCE
                               </button>
@@ -845,7 +1022,7 @@ export function ReceptionAgendaView({
                                 type="button"
                                 disabled={busyId === item.id_turno}
                                 onClick={() => void handleWaitingAction(item.id_turno, "call")}
-                                className="rounded-md bg-clinical-teal px-2.5 py-1 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 dark:bg-teal-600"
+                                className="rounded-md bg-clinical-teal px-2.5 py-1 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 dark:bg-teal-700"
                               >
                                 Llamar
                               </button>
@@ -876,12 +1053,14 @@ export function ReceptionAgendaView({
       </div>
 
       {attContext && (
-        <AdminAttachmentsDrawer
-          patientId={attContext.patientId}
-          patientName={attContext.patientName}
-          turnoId={attContext.turnoId}
-          onClose={() => setAttContext(null)}
-        />
+        <Suspense fallback={null}>
+          <AdminAttachmentsDrawer
+            patientId={attContext.patientId}
+            patientName={attContext.patientName}
+            turnoId={attContext.turnoId}
+            onClose={() => setAttContext(null)}
+          />
+        </Suspense>
       )}
     </div>
   );

@@ -196,7 +196,7 @@ export function QuickAddPatientModal({ onClose, onCreated }: QuickAddPatientModa
             <button
               type="submit"
               disabled={saving}
-              className="rounded-md bg-clinical-teal px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60 dark:bg-teal-600 dark:hover:bg-teal-500"
+              className="rounded-md bg-clinical-teal px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60 dark:bg-teal-700 dark:hover:bg-teal-600"
             >
               {saving ? "Registrando..." : "Registrar Paciente"}
             </button>

@@ -1,12 +1,12 @@
 """Business services for `security_admin` (Phase 3: Auth, Daily 2FA, Timeout 30m, RBAC/ABAC, Audit)."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import UUID
 
 from fastapi import HTTPException, status
 import jwt
-from sqlalchemy import desc, select
+from sqlalchemy import desc, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -23,8 +23,8 @@ from app.domains.security_admin.crypto import (
     get_totp_provisioning_uri,
     hash_password,
     validate_password_strength,
+    verify_and_consume_totp_code,
     verify_password,
-    verify_totp_code,
 )
 from app.domains.security_admin.models import (
     AuditoriaAccesoHCE,
@@ -42,6 +42,20 @@ from app.domains.security_admin.schemas import (
     UserPublic,
     UserUpdateRequest,
 )
+
+# BUG-26: Per grill-me.md §1 P6, DEMO_MODE TOTP helper codes are exposed ONLY for seeded demo accounts.
+SEED_DEMO_EMAILS: frozenset[str] = frozenset(
+    {
+        "admin@turnosmed.local",
+        "dr.gomez@turnosmed.local",
+        "dra.paz@turnosmed.local",
+        "recepcion@turnosmed.local",
+        "recepcion.hce@turnosmed.local",
+    }
+)
+
+# Precomputed dummy Argon2id hash to equalize timing when login email does not exist (anti-enumeration).
+_DUMMY_PASSWORD_HASH: str = hash_password("TurnosMed-Dummy-Timing-Guard-99!")
 
 
 def get_domain_status() -> DomainStatusResponse:
@@ -67,12 +81,14 @@ def record_audit_event(
     id_paciente: UUID | None = None,
     metadata: dict[str, Any] | None = None,
     commit: bool = True,
+    fecha_hora: datetime | None = None,
 ) -> AuditoriaAccesoHCE:
     entry = AuditoriaAccesoHCE(
         id_usuario=id_usuario,
         id_paciente=id_paciente,
         accion=accion,
         metadata_json=metadata or {},
+        fecha_hora=fecha_hora or datetime.now(timezone.utc),
     )
     db.add(entry)
     if commit:
@@ -146,16 +162,19 @@ def _issue_authenticated_response(
         accion=audit_action,
         id_usuario=user.id_usuario,
         metadata={"rol": user.rol, "client_ip": client_ip},
+        fecha_hora=now_utc,
     )
     db.refresh(user)
 
     # Access token absolute lifetime covers up to 12h while live inactivity is strictly enforced at 30m via DB.
+    # BUG-22: Stamp issued_at strictly after the audit event timestamp so newly issued tokens survive same-ms password changes.
     access_token = create_jwt_token(
         user_id=user.id_usuario,
         rol=user.rol,
         permiso_hce_especial=user.permiso_hce_especial,
         token_type="access",
         expires_minutes=max(params.timeout_inactividad_min * 2, 720),
+        issued_at=now_utc + timedelta(microseconds=1000),
     )
     return AuthFlowResponse(
         status="AUTHENTICATED",
@@ -171,7 +190,11 @@ def authenticate_user(db: Session, *, email: str, password: str, client_ip: str 
     normalized_email = email.strip().lower()
     user = db.scalar(select(UsuarioInterno).where(UsuarioInterno.email == normalized_email))
 
-    if user is None or not user.activo or not verify_password(password, user.hash_password):
+    # Always run Argon2id verification to avoid timing-based email enumeration.
+    target_hash = user.hash_password if user is not None else _DUMMY_PASSWORD_HASH
+    password_ok = verify_password(password, target_hash)
+
+    if user is None or not user.activo or not password_ok:
         record_audit_event(
             db,
             accion="LOGIN_FALLIDO",
@@ -218,8 +241,9 @@ def authenticate_user(db: Session, *, email: str, password: str, client_ip: str 
             expires_minutes=5,
         )
         settings = get_settings()
-        demo_code = get_current_totp_code(plain_secret) if settings.demo_mode else None
-        demo_uri = get_totp_provisioning_uri(plain_secret, user.email) if settings.demo_mode else None
+        allow_demo_totp = settings.demo_mode and user.email in SEED_DEMO_EMAILS
+        demo_code = get_current_totp_code(plain_secret) if allow_demo_totp else None
+        demo_uri = get_totp_provisioning_uri(plain_secret, user.email) if allow_demo_totp else None
 
         return AuthFlowResponse(
             status="2FA_REQUIRED",
@@ -260,7 +284,7 @@ def verify_daily_2fa(
         )
 
     plain_secret = decrypt_totp_secret(user.secret_2fa)
-    if not verify_totp_code(plain_secret, code):
+    if not verify_and_consume_totp_code(user.id_usuario, plain_secret, code):
         record_audit_event(
             db,
             accion="2FA_FALLIDO",
@@ -484,6 +508,27 @@ def update_internal_user(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="RN-07: No se puede eliminar la matrícula de un usuario MEDICO.",
         )
+
+    if "activo" in updates and updates["activo"] is False:
+        if user.id_usuario == actor.id_usuario:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="No podés desactivar tu propia cuenta de Administrador.",
+            )
+        if user.rol == "ADMIN":
+            active_admins = (
+                db.scalar(
+                    select(func.count())
+                    .select_from(UsuarioInterno)
+                    .where(UsuarioInterno.rol == "ADMIN", UsuarioInterno.activo.is_(True))
+                )
+                or 0
+            )
+            if active_admins <= 1:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="No se puede desactivar al último Administrador activo del sistema.",
+                )
 
     for field_name, val in updates.items():
         setattr(user, field_name, val.strip() if isinstance(val, str) else val)

@@ -42,7 +42,7 @@
    - `DATABASE_URL` *(URI de Supabase)*
    - `APP_MASTER_KEY` *(secreto aleatorio de al menos 64 caracteres hexadecimales)*
    - `CORS_ORIGINS` *(URL de producción de Netlify, ej. `https://turnosmed-utn.netlify.app`)*
-   - `CORS_ORIGIN_REGEX` *(opcional para Deploy Previews, ej. `https://.*--turnosmed-utn\.netlify\.app`)*
+   - `CORS_ORIGIN_REGEX` *(opcional para Deploy Previews, ej. `^https://[a-z0-9-]+--turnosmed-utn\.netlify\.app$`)*
    - `S3_ENDPOINT_URL`, `S3_PUBLIC_ENDPOINT_URL`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`
    - `GROQ_API_KEY`
    - `DEMO_MODE=true` *(habilita OTP visible para cuentas seed y botones de simulación `28m/30m` en auditoría docente)*
@@ -70,7 +70,7 @@
 4. **CI/CD automático (elegir una sola vía para evitar despliegues duplicados):**
    - **Opción A (GitHub CD nativo de Netlify):** en el dashboard de `turnosmed-utn` → *Project configuration → Continuous deployment → Link repository* (`mbeorlegui/TurnosMed`, rama `main`). Genera Deploy Previews automáticos en cada PR.
    - **Opción B (GitHub Actions gated por tests):** el workflow [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) incluye el job `deploy-netlify` tras `security-hygiene`, `backend-ci` y `frontend-ci`. Solo requiere agregar el secreto `NETLIFY_AUTH_TOKEN` (y opcionalmente las variables `VITE_API_BASE_URL` / `NETLIFY_SITE_ID`) en *GitHub → Settings → Secrets and variables → Actions*.
-5. Actualizar `CORS_ORIGINS=https://turnosmed-utn.netlify.app` y `CORS_ORIGIN_REGEX=https://.*--turnosmed-utn\.netlify\.app` en Render y reiniciar el servicio.
+5. Actualizar `CORS_ORIGINS=https://turnosmed-utn.netlify.app` y `CORS_ORIGIN_REGEX=^https://[a-z0-9-]+--turnosmed-utn\.netlify\.app$` en Render y reiniciar el servicio.
 
 ---
 

@@ -1,9 +1,13 @@
+from datetime import datetime, timezone
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, File, Form, Query, Request, Response, UploadFile, status
+from fastapi import APIRouter, File, Form, HTTPException, Query, Request, Response, UploadFile, status
 
-from app.core.telemetry import telemetry_store
+from app.core.config import get_settings
+from app.core.database import check_database_health, engine
+from app.core.storage import check_storage_health
+from app.core.telemetry import collect_server_metrics, telemetry_store
 from app.domains.security_admin.backups import (
     apply_mode2_differential,
     configure_scheduled_backup_password,
@@ -26,6 +30,7 @@ from app.domains.security_admin.dependencies import (
 )
 from app.domains.security_admin.models import UsuarioInterno
 from app.domains.security_admin.schemas import (
+    AdminTelemetryResetResponse,
     AdminTelemetryResponse,
     AuditEntryAdminResponse,
     AuthFlowResponse,
@@ -62,6 +67,7 @@ from app.domains.security_admin.service import (
     list_admin_audit_events,
     list_internal_users,
     logout_user,
+    record_audit_event,
     update_internal_user,
     update_parameters,
     verify_daily_2fa,
@@ -72,10 +78,33 @@ TAG_SECURITY = "Dominio 1 · Seguridad y Admin (security_admin)"
 router = APIRouter(tags=[TAG_SECURITY])
 
 
+MAX_BACKUP_UPLOAD_BYTES = 100 * 1024 * 1024  # 100 MB hard cap (OWASP API4)
+
+
+async def _read_upload_bounded(upload: UploadFile, *, max_bytes: int = MAX_BACKUP_UPLOAD_BYTES) -> bytes:
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = await upload.read(65536)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            raise HTTPException(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail=f"El paquete .tmbak supera el tamaño máximo permitido ({max_bytes // (1024 * 1024)} MB).",
+            )
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
 def _client_ip(request: Request) -> str:
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
+    if get_settings().trust_proxy_headers:
+        forwarded = request.headers.get("x-forwarded-for")
+        if forwarded:
+            parts = [p.strip() for p in forwarded.split(",") if p.strip()]
+            if parts:
+                return parts[-1]
     return request.client.host if request.client else "unknown"
 
 
@@ -244,16 +273,56 @@ def admin_audit_log(
 @router.get(
     "/api/v1/admin/telemetry",
     response_model=AdminTelemetryResponse,
-    summary="Vista en vivo de telemetría HTTP, latencia (ms), tokens IA y eventos técnicos sin PII (exclusivo ADMIN)",
+    summary="Vista en vivo de telemetría HTTP, servidor, dependencias, latencia (ms), tokens IA y eventos técnicos sin PII (exclusivo ADMIN)",
 )
 def admin_telemetry(
     _: AdminUser,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
 ) -> AdminTelemetryResponse:
+    settings = get_settings()
     return AdminTelemetryResponse(
         metrics=telemetry_store.snapshot_metrics(),
+        server=collect_server_metrics(engine),
+        dependencies={
+            "postgresql": check_database_health(),
+            "object_storage": check_storage_health(settings),
+        },
+        runtime={
+            "service": settings.app_name,
+            "version": settings.app_version,
+            "environment": settings.app_env,
+            "demo_mode": settings.demo_mode,
+            "llm_provider": settings.llm_provider,
+            "llm_model": settings.active_llm_model,
+            "rate_limit_per_ip_per_min": settings.rate_limit_ip_per_minute,
+            "rate_limit_per_user_per_min": settings.rate_limit_user_per_minute,
+            "rate_limit_auth_per_ip_per_min": settings.rate_limit_auth_per_minute,
+        },
         recent_events=telemetry_store.recent_events(limit=limit),
         privacy_notice="Telemetría técnica sanitizada sin PII ni datos clínicos (Ley 25.326 / CA-03).",
+    )
+
+
+@router.post(
+    "/api/v1/admin/telemetry/reset",
+    response_model=AdminTelemetryResetResponse,
+    summary="Reiniciar contadores de telemetría en memoria y registrar evento en auditoría (exclusivo ADMIN)",
+)
+def admin_reset_telemetry(
+    actor: AdminUser,
+    db: DbSession,
+) -> AdminTelemetryResetResponse:
+    telemetry_store.reset()
+    now = datetime.now(timezone.utc)
+    record_audit_event(
+        db,
+        accion="ADMIN_TELEMETRY_RESET",
+        id_usuario=actor.id_usuario,
+        metadata={"scope": "in_memory_telemetry", "reset_at": now.isoformat()},
+    )
+    return AdminTelemetryResetResponse(
+        detail="Contadores de telemetría en memoria reiniciados correctamente.",
+        reset_at=now,
     )
 
 
@@ -333,8 +402,8 @@ def admin_run_scheduled_backup(
     "/api/v1/admin/backups/{backup_id}/download",
     summary="Descargar paquete propietario cifrado .tmbak (ilegible fuera de TurnosMed; nunca texto plano)",
 )
-def admin_download_backup(backup_id: UUID, _: AdminUser, db: DbSession) -> Response:
-    data, filename = download_encrypted_backup_bytes(db, backup_id=backup_id)
+def admin_download_backup(backup_id: UUID, actor: AdminUser, db: DbSession) -> Response:
+    data, filename = download_encrypted_backup_bytes(db, backup_id=backup_id, actor=actor)
     return Response(
         content=data,
         media_type="application/octet-stream",
@@ -355,7 +424,7 @@ async def admin_restore_mode1(
     backup_id: Annotated[UUID | None, Form()] = None,
     file: Annotated[UploadFile | None, File()] = None,
 ) -> Mode1RestoreResponse:
-    uploaded = await file.read() if file is not None else None
+    uploaded = await _read_upload_bounded(file) if file is not None else None
     return restore_mode1_from_scratch(
         db,
         backup_password=backup_password,
@@ -372,20 +441,21 @@ async def admin_restore_mode1(
     summary="Modo 2 — Previsualización Diferencial por UUID y updated_at (solo métricas agregadas, sin PII — H-04)",
 )
 async def admin_restore_mode2_preview(
-    _: AdminUser,
+    actor: AdminUser,
     db: DbSession,
     backup_password: Annotated[str, Form(min_length=8, max_length=128)],
     recovery_key: Annotated[str | None, Form()] = None,
     backup_id: Annotated[UUID | None, Form()] = None,
     file: Annotated[UploadFile | None, File()] = None,
 ) -> Mode2PreviewResponse:
-    uploaded = await file.read() if file is not None else None
+    uploaded = await _read_upload_bounded(file) if file is not None else None
     return preview_mode2_differential(
         db,
         backup_password=backup_password,
         recovery_key=recovery_key,
         backup_id=backup_id,
         uploaded_bytes=uploaded,
+        actor=actor,
     )
 
 
@@ -402,7 +472,7 @@ async def admin_restore_mode2_apply(
     backup_id: Annotated[UUID | None, Form()] = None,
     file: Annotated[UploadFile | None, File()] = None,
 ) -> Mode2ApplyResponse:
-    uploaded = await file.read() if file is not None else None
+    uploaded = await _read_upload_bounded(file) if file is not None else None
     return apply_mode2_differential(
         db,
         backup_password=backup_password,

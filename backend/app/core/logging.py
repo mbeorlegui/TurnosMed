@@ -2,12 +2,18 @@ from contextvars import ContextVar
 from datetime import datetime, timezone
 import json
 import logging
+import re
 import sys
 from typing import Any
 
 from app.core.config import get_settings
 
 request_id_ctx: ContextVar[str] = ContextVar("request_id", default="-")
+
+_UUID_PATH_RE = re.compile(
+    r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+)
+_LONG_DIGITS_PATH_RE = re.compile(r"(?<=/)\d{6,}(?=/|$)")
 
 # Strict Ley 25.326 + OWASP API3 redaction catalog.
 # Any key matching or containing these tokens is redacted before logging or telemetry storage.
@@ -35,6 +41,25 @@ SENSITIVE_KEY_EXACT: frozenset[str] = frozenset(
         "otp",
         "totp",
         "codigo_2fa",
+        "code",
+        "mensaje",
+        "message",
+        "motivo",
+        "motivo_cancelacion",
+        "nota_resolucion",
+        "severidad",
+        "categoria",
+        "fecha_aproximada",
+        "fecha_inicio",
+        "from",
+        "wa_id",
+        "name",
+        "text",
+        "body",
+        "contacts",
+        "messages",
+        "profile",
+        "q",
     }
 )
 
@@ -65,6 +90,13 @@ REDACTED_VALUE = "[REDACTED]"
 MAX_STRING_LENGTH = 256
 MAX_COLLECTION_ITEMS = 25
 MAX_DEPTH = 5
+
+
+def sanitize_path_for_telemetry(path: str) -> str:
+    """Replace UUIDs and long numeric IDs/DNIs in URL paths so telemetry/audit cannot correlate patients (CA-03)."""
+    cleaned = _UUID_PATH_RE.sub("{id}", path or "/")
+    cleaned = _LONG_DIGITS_PATH_RE.sub("{redacted}", cleaned)
+    return cleaned
 
 
 def _is_sensitive_key(key: str) -> bool:
@@ -134,14 +166,21 @@ class StructuredJsonFormatter(logging.Formatter):
             field_val = getattr(record, extra_field, None)
             if field_val is not None:
                 log_entry[extra_field] = (
-                    sanitize_payload(field_val) if extra_field == "payload" else field_val
+                    sanitize_payload(field_val)
+                    if extra_field in ("payload", "context", "security")
+                    else field_val
                 )
 
         if record.exc_info:
             exc_type = record.exc_info[0].__name__ if record.exc_info[0] else "Exception"
+            detail = (
+                "internal_error"
+                if self.environment == "production"
+                else str(record.exc_info[1])[:MAX_STRING_LENGTH]
+            )
             log_entry["error"] = {
                 "type": exc_type,
-                "detail": str(record.exc_info[1])[:MAX_STRING_LENGTH],
+                "detail": detail,
             }
 
         return json.dumps(log_entry, ensure_ascii=False, default=str)

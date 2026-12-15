@@ -5,6 +5,8 @@ from datetime import datetime, timedelta, timezone
 import hashlib
 import os
 import re
+from threading import Lock
+import time
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -18,6 +20,9 @@ from app.core.config import get_settings
 
 _password_hasher = PasswordHasher()
 _ENC_PREFIX = "enc:v1:"
+_TOTP_REPLAY_LOCK = Lock()
+_USED_TOTP_CODES: dict[tuple[str, str], float] = {}
+_TOTP_REPLAY_WINDOW_SECONDS = 120.0
 
 # Argentina calendar timezone (UTC-3, no DST) for daily 2FA checks (00:00-23:59).
 ARGENTINA_TZ = timezone(timedelta(hours=-3))
@@ -80,6 +85,28 @@ def verify_totp_code(secret_plain: str, code: str) -> bool:
     return bool(pyotp.TOTP(secret_plain).verify(cleaned, valid_window=1))
 
 
+def verify_and_consume_totp_code(user_id: UUID, secret_plain: str, code: str) -> bool:
+    """Verify TOTP code and block replay of the same 6-digit code within the validity window."""
+    cleaned = code.strip().replace(" ", "")
+    if not verify_totp_code(secret_plain, cleaned):
+        return False
+    now_mono = time.monotonic()
+    key = (str(user_id), cleaned)
+    with _TOTP_REPLAY_LOCK:
+        expired = [k for k, ts in _USED_TOTP_CODES.items() if now_mono - ts > _TOTP_REPLAY_WINDOW_SECONDS]
+        for k in expired:
+            del _USED_TOTP_CODES[k]
+        if key in _USED_TOTP_CODES:
+            return False
+        _USED_TOTP_CODES[key] = now_mono
+    return True
+
+
+def reset_totp_replay_cache() -> None:
+    with _TOTP_REPLAY_LOCK:
+        _USED_TOTP_CODES.clear()
+
+
 def get_current_totp_code(secret_plain: str) -> str:
     return pyotp.TOTP(secret_plain).now()
 
@@ -95,9 +122,10 @@ def create_jwt_token(
     permiso_hce_especial: bool,
     token_type: str,
     expires_minutes: int,
+    issued_at: datetime | None = None,
 ) -> str:
     settings = get_settings()
-    now = datetime.now(timezone.utc)
+    now = issued_at or datetime.now(timezone.utc)
     payload: dict[str, Any] = {
         "sub": str(user_id),
         "rol": rol,
@@ -105,6 +133,7 @@ def create_jwt_token(
         "typ": token_type,
         "jti": str(uuid4()),
         "iat": int(now.timestamp()),
+        "iat_ts": now.timestamp(),
         "exp": int((now + timedelta(minutes=expires_minutes)).timestamp()),
     }
     return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
