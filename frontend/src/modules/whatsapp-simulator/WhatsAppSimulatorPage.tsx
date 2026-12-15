@@ -5,7 +5,6 @@ import {
   Bot,
   CalendarCheck,
   Lock,
-  MessageSquare,
   Moon,
   RefreshCw,
   RotateCcw,
@@ -14,6 +13,7 @@ import {
   Sun,
 } from "lucide-react";
 
+import { TurnosMedLogo, TurnosMedMark } from "../../components/TurnosMedLogo";
 import { useTheme } from "../../context/ThemeContext";
 import { apiWhatsAppGetSession, apiWhatsAppSendMessage } from "../../lib/api";
 import { formatTimeAR } from "../../lib/format";
@@ -196,14 +196,7 @@ export function WhatsAppSimulatorPage() {
     <div className="flex min-h-screen flex-col bg-clinical-surface text-slate-900 dark:bg-slate-950 dark:text-slate-100">
       <header className="border-b border-slate-800 bg-clinical-navy text-white dark:bg-slate-900">
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-4 px-4 sm:px-6">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-clinical-teal text-xs font-bold text-white">
-              TM
-            </div>
-            <span className="truncate text-sm font-semibold">
-              TurnosMed<span className="hidden sm:inline"> · Simulador WhatsApp Híbrido</span>
-            </span>
-          </div>
+          <TurnosMedLogo tone="on-dark" size="md" subtitle="Simulador WhatsApp Híbrido" />
 
           <nav className="flex shrink-0 items-center gap-2 text-xs sm:text-sm" aria-label="Navegación pública">
             <Link
@@ -242,8 +235,8 @@ export function WhatsAppSimulatorPage() {
         {/* Chat Column */}
         <section className="flex flex-col overflow-hidden rounded-xl border border-clinical-border bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 lg:col-span-8">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-clinical-border bg-slate-50 px-4 py-3 dark:border-slate-800 dark:bg-slate-950/60">
-            <div className="flex items-center gap-2">
-              <MessageSquare className="h-4 w-4 text-clinical-teal dark:text-teal-400" aria-hidden="true" />
+            <div className="flex items-center gap-2.5">
+              <TurnosMedMark size={26} variant="tile" decorative />
               <h1 className="text-sm font-bold text-slate-900 dark:text-slate-50">
                 Asistente WhatsApp TurnosMed
               </h1>
@@ -317,8 +310,8 @@ export function WhatsAppSimulatorPage() {
           <div className="h-[460px] space-y-3 overflow-y-auto p-4">
             {!hasAnyMessages ? (
               <div className="flex h-full flex-col items-center justify-center py-12 text-center">
-                <MessageSquare className="h-8 w-8 text-slate-300 dark:text-slate-700" aria-hidden="true" />
-                <p className="mt-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
+                <TurnosMedMark size={40} variant="tile" decorative />
+                <p className="mt-3 text-sm font-semibold text-slate-700 dark:text-slate-200">
                   Escribí "Hola" para iniciar la conversación
                 </p>
                 <p className="mt-1 max-w-sm text-xs text-slate-500 dark:text-slate-400">

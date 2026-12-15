@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 
 import { PanelSkeleton } from "../../components/Skeleton";
+import { TurnosMedLogo } from "../../components/TurnosMedLogo";
 import { useTheme } from "../../context/ThemeContext";
 import {
   ApiError,
@@ -331,14 +332,7 @@ export function PublicBookingPage() {
     <div className="flex min-h-screen flex-col bg-clinical-surface text-slate-900 dark:bg-slate-950 dark:text-slate-100">
       <header className="border-b border-slate-800 bg-clinical-navy text-white dark:bg-slate-900">
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-4 px-4 sm:px-6">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-clinical-teal text-xs font-bold text-white">
-              TM
-            </div>
-            <span className="truncate text-sm font-semibold">
-              TurnosMed<span className="hidden sm:inline"> · Reserva Online</span>
-            </span>
-          </div>
+          <TurnosMedLogo tone="on-dark" size="md" subtitle="Reserva Online" />
 
           <nav className="flex shrink-0 items-center gap-2 text-xs sm:text-sm" aria-label="Navegación pública">
             <Link
@@ -859,32 +853,40 @@ export function PublicBookingPage() {
                 </div>
               )}
 
-              <dl className="grid gap-3 rounded-xl border border-clinical-border bg-slate-50/70 p-5 text-sm dark:border-slate-800 dark:bg-slate-950/40 sm:grid-cols-2">
-                <div>
-                  <dt className="text-xs text-slate-500">Paciente</dt>
-                  <dd className="font-semibold">
-                    {confirmedTurno.paciente_nombre} (DNI {confirmedTurno.paciente_dni})
-                  </dd>
+              <div className="overflow-hidden rounded-xl border border-clinical-border bg-slate-50/70 dark:border-slate-800 dark:bg-slate-950/40">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-clinical-border bg-white px-5 py-3 dark:border-slate-800 dark:bg-slate-900">
+                  <TurnosMedLogo tone="auto" size="sm" />
+                  <span className="rounded bg-teal-50 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-clinical-teal dark:bg-teal-950/60 dark:text-teal-300">
+                    Comprobante de Reserva
+                  </span>
                 </div>
-                <div>
-                  <dt className="text-xs text-slate-500">Fecha y Hora</dt>
-                  <dd className="font-mono font-bold tabular-nums text-clinical-teal dark:text-teal-300">
-                    {formatDateTimeAR(confirmedTurno.fecha_hora_inicio)}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-slate-500">Profesional y Especialidad</dt>
-                  <dd className="font-semibold">
-                    {confirmedTurno.profesional_nombre} · {confirmedTurno.especialidad_nombre ?? "Consulta"}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-slate-500">Canal / Adjunto</dt>
-                  <dd>
-                    Web · {attachmentUploadedName ? attachmentUploadedName : "Omitió adjunto"}
-                  </dd>
-                </div>
-              </dl>
+                <dl className="grid gap-3 p-5 text-sm sm:grid-cols-2">
+                  <div>
+                    <dt className="text-xs text-slate-500">Paciente</dt>
+                    <dd className="font-semibold">
+                      {confirmedTurno.paciente_nombre} (DNI {confirmedTurno.paciente_dni})
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-slate-500">Fecha y Hora</dt>
+                    <dd className="font-mono font-bold tabular-nums text-clinical-teal dark:text-teal-300">
+                      {formatDateTimeAR(confirmedTurno.fecha_hora_inicio)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-slate-500">Profesional y Especialidad</dt>
+                    <dd className="font-semibold">
+                      {confirmedTurno.profesional_nombre} · {confirmedTurno.especialidad_nombre ?? "Consulta"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-slate-500">Canal / Adjunto</dt>
+                    <dd>
+                      Web · {attachmentUploadedName ? attachmentUploadedName : "Omitió adjunto"}
+                    </dd>
+                  </div>
+                </dl>
+              </div>
 
               {cancelResult && (
                 <div
@@ -923,6 +925,13 @@ export function PublicBookingPage() {
           )}
         </section>
       </main>
+
+      <footer className="border-t border-clinical-border bg-white/70 py-4 dark:border-slate-800 dark:bg-slate-900/60">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2 px-4 text-xs text-slate-500 dark:text-slate-400 sm:px-6">
+          <TurnosMedLogo tone="auto" size="sm" subtitle="Portal Público de Turnos" />
+          <span>Reserva atómica segura · Ley 25.326 y Ley 26.529</span>
+        </div>
+      </footer>
     </div>
   );
 }

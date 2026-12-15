@@ -1,0 +1,10 @@
+<svg fill="#0f766e" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 256" width="920" height="256" role="img" aria-labelledby="title"><title>TurnosMed — Logotipo</title>
+  <title id="title">TurnosMed — Logotipo Horizontal (Color)</title>
+  <g id="symbol" transform="translate(18, 18) scale(0.86)">
+    <path id="shield" fill="#0f766e" d="M 56 22 H 108 A 8 8 0 0 1 116 30 V 48 A 8 8 0 0 1 108 56 H 74 A 6 6 0 0 0 68 62 V 134 C 68 168 92 190 123 201 Q 128 203 133 201 C 164 190 188 168 188 134 A 8 8 0 0 1 196 126 H 214 A 8 8 0 0 1 222 134 C 222 182 186 216 134 234 Q 128 236.5 122 234 C 70 216 34 182 34 134 V 44 A 22 22 0 0 1 56 22 Z"/>
+    <path id="cross" fill="#0f766e" d="M 165 30 A 8 8 0 0 1 173 22 H 187 A 8 8 0 0 1 195 30 V 49 H 214 A 8 8 0 0 1 222 57 V 71 A 8 8 0 0 1 214 79 H 195 V 98 A 8 8 0 0 1 187 106 H 173 A 8 8 0 0 1 165 98 V 79 H 146 A 8 8 0 0 1 138 71 V 57 A 8 8 0 0 1 146 49 H 165 Z"/>
+  </g>
+  <g id="wordmark">
+    <text x="262" y="160" font-family="'Inter', system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="112" letter-spacing="-3.2"><tspan font-weight="700" fill="#0f766e">Turnos</tspan><tspan font-weight="600" fill="#0f766e">Med</tspan></text>
+  </g>
+</svg>

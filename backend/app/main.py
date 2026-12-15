@@ -5,9 +5,12 @@ from typing import Any
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html
 from fastapi.openapi.utils import get_openapi
+from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel
 
+from app.core.branding import FAVICON_SVG, HORIZONTAL_LOGO_SVG
 from app.core.config import get_settings
 from app.core.database import check_database_health
 from app.core.logging import configure_logging
@@ -108,8 +111,8 @@ def create_app() -> FastAPI:
             "3. **`clinical_hce`**: Perfil Basal estructurado, Evoluciones inmutables (`RN-03`), Adendas y adjuntos privados S3/MinIO (`RN-05`)."
         ),
         openapi_tags=OPENAPI_TAGS,
-        docs_url="/docs",
-        redoc_url="/redoc",
+        docs_url=None,
+        redoc_url=None,
         openapi_url="/openapi.json",
         lifespan=lifespan,
     )
@@ -147,6 +150,10 @@ def create_app() -> FastAPI:
             routes=app.routes,
             tags=OPENAPI_TAGS,
         )
+        schema.setdefault("info", {})["x-logo"] = {
+            "url": "/brand/logo.svg",
+            "altText": "TurnosMed",
+        }
         schema.setdefault("components", {}).setdefault("securitySchemes", {})["BearerAuth"] = {
             "type": "http",
             "scheme": "bearer",
@@ -157,6 +164,38 @@ def create_app() -> FastAPI:
         return app.openapi_schema
 
     app.openapi = custom_openapi  # type: ignore[method-assign]
+
+    @app.get("/favicon.svg", include_in_schema=False)
+    def brand_favicon() -> Response:
+        return Response(
+            content=FAVICON_SVG,
+            media_type="image/svg+xml",
+            headers={"Cache-Control": "public, max-age=86400"},
+        )
+
+    @app.get("/brand/logo.svg", include_in_schema=False)
+    def brand_logo() -> Response:
+        return Response(
+            content=HORIZONTAL_LOGO_SVG,
+            media_type="image/svg+xml",
+            headers={"Cache-Control": "public, max-age=86400"},
+        )
+
+    @app.get("/docs", include_in_schema=False)
+    def custom_swagger_ui() -> HTMLResponse:
+        return get_swagger_ui_html(
+            openapi_url=app.openapi_url or "/openapi.json",
+            title=f"{app.title} - Swagger UI",
+            swagger_favicon_url="/favicon.svg",
+        )
+
+    @app.get("/redoc", include_in_schema=False)
+    def custom_redoc_ui() -> HTMLResponse:
+        return get_redoc_html(
+            openapi_url=app.openapi_url or "/openapi.json",
+            title=f"{app.title} - ReDoc",
+            redoc_favicon_url="/favicon.svg",
+        )
 
     @app.get(
         "/",

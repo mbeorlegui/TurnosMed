@@ -11,6 +11,7 @@ import {
 import { ShieldAlert } from "lucide-react";
 
 import { PanelSkeleton } from "./components/Skeleton";
+import { TurnosMedLogo } from "./components/TurnosMedLogo";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { ThemeProvider } from "./context/ThemeContext";
 import { apiListHandoffTickets } from "./lib/api";
@@ -143,7 +144,8 @@ function ProtectedRoleShell({
 
   if (bootstrapping) {
     return (
-      <div className="mx-auto max-w-4xl p-8">
+      <div className="mx-auto max-w-4xl space-y-5 p-8">
+        <TurnosMedLogo tone="auto" size="md" />
         <PanelSkeleton lines={6} />
       </div>
     );
@@ -173,7 +175,8 @@ function RootRedirect() {
   const { user, bootstrapping } = useAuth();
   if (bootstrapping) {
     return (
-      <div className="mx-auto max-w-4xl p-8">
+      <div className="mx-auto max-w-4xl space-y-5 p-8">
+        <TurnosMedLogo tone="auto" size="md" />
         <PanelSkeleton lines={4} />
       </div>
     );

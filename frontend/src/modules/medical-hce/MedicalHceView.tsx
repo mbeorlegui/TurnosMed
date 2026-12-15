@@ -18,6 +18,7 @@ import {
 
 import { PanelSkeleton } from "../../components/Skeleton";
 import { SeverityPill } from "../../components/StatusPill";
+import { TurnosMedMark } from "../../components/TurnosMedLogo";
 import { useAuth } from "../../context/AuthContext";
 import {
   apiAutosaveTimeoutEvolution,
@@ -430,6 +431,7 @@ export function MedicalHceView() {
             >
               <ArrowLeft className="h-4 w-4" />
             </button>
+            <TurnosMedMark size={28} variant="auto" decorative className="hidden sm:block" />
             <div>
               <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
                 Historia Clínica · {hce.paciente.nombre_completo}
