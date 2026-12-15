@@ -367,6 +367,49 @@ export interface SlotDisponibleResponse {
   duracion_minutos: number;
 }
 
+export interface CalendarDaySummary {
+  fecha: string;
+  turnos_ocupados: number;
+  turnos_totales: number;
+  slots_libres: number;
+  tiene_agenda: boolean;
+  bloqueado: boolean;
+  horario_especial?: boolean;
+}
+
+export interface AgendaExcepcionResponse {
+  id_excepcion: string;
+  id_profesional: string;
+  profesional_nombre: string | null;
+  id_especialidad: string | null;
+  especialidad_nombre: string | null;
+  fecha: string;
+  no_atiende: boolean;
+  hora_inicio: string | null;
+  hora_fin: string | null;
+  duracion_minutos: number;
+  motivo: string | null;
+  updated_at: string;
+}
+
+export interface CalendarMonthSummaryResponse {
+  year: number;
+  month: number;
+  days: CalendarDaySummary[];
+}
+
+export interface PublicCalendarDaySummary {
+  fecha: string;
+  slots_libres: number;
+  tiene_agenda: boolean;
+}
+
+export interface PublicCalendarMonthSummaryResponse {
+  year: number;
+  month: number;
+  days: PublicCalendarDaySummary[];
+}
+
 export interface TurnoResponse {
   id_turno: string;
   id_paciente: string;

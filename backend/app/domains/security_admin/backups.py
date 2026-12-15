@@ -88,6 +88,7 @@ BACKUP_TABLE_SPECS: tuple[tuple[str, str, str | None, bool], ...] = (
     ("usuarios_password_historial", "id_historial", "fecha_registro", True),
     ("especialidades", "id_especialidad", None, False),
     ("agendas_disponibilidad", "id_agenda", "updated_at", False),
+    ("agenda_excepciones_dia", "id_excepcion", "updated_at", False),
     ("bloqueos_agenda", "id_bloqueo", "created_at", False),
     ("pacientes", "id_paciente", "updated_at", False),
     ("turnos", "id_turno", "updated_at", False),

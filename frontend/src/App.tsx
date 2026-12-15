@@ -11,6 +11,7 @@ import {
 import { ShieldAlert } from "lucide-react";
 
 import { PanelSkeleton } from "./components/Skeleton";
+import { AgendaCalendarProvider } from "./context/AgendaCalendarContext";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { ThemeProvider } from "./context/ThemeContext";
 import { apiListHandoffTickets } from "./lib/api";
@@ -317,15 +318,17 @@ export function AppWithRouter({ initialEntries }: { initialEntries?: string[] })
   return (
     <ThemeProvider>
       <AuthProvider>
-        {initialEntries ? (
-          <MemoryRouter initialEntries={initialEntries}>
-            <AppRoutes />
-          </MemoryRouter>
-        ) : (
-          <BrowserRouter>
-            <AppRoutes />
-          </BrowserRouter>
-        )}
+        <AgendaCalendarProvider>
+          {initialEntries ? (
+            <MemoryRouter initialEntries={initialEntries}>
+              <AppRoutes />
+            </MemoryRouter>
+          ) : (
+            <BrowserRouter>
+              <AppRoutes />
+            </BrowserRouter>
+          )}
+        </AgendaCalendarProvider>
       </AuthProvider>
     </ThemeProvider>
   );
