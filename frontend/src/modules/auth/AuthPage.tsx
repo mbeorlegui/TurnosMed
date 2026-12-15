@@ -13,6 +13,7 @@ import {
   Sun,
 } from "lucide-react";
 
+import { TurnosMedLogo, TurnosMedMark } from "../../components/TurnosMedLogo";
 import { useAuth } from "../../context/AuthContext";
 import { useTheme } from "../../context/ThemeContext";
 import { apiChangePassword, apiLogin, apiVerify2FA } from "../../lib/api";
@@ -176,12 +177,7 @@ export function AuthPage() {
     <div className="flex min-h-screen flex-col bg-clinical-surface text-slate-900 dark:bg-slate-950 dark:text-slate-100">
       <header className="border-b border-slate-800 bg-clinical-navy text-white dark:bg-slate-900">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-md bg-clinical-teal text-xs font-bold text-white">
-              TM
-            </div>
-            <span className="text-sm font-semibold tracking-tight">TurnosMed</span>
-          </div>
+          <TurnosMedLogo tone="on-dark" size="md" />
 
           <nav className="flex items-center gap-2 text-xs sm:text-sm" aria-label="Accesos públicos">
             <Link
@@ -219,20 +215,23 @@ export function AuthPage() {
         <div className="grid w-full gap-8 lg:grid-cols-12 lg:items-start">
           {/* Primary Auth Column */}
           <section className="rounded-xl border border-clinical-border bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-8 lg:col-span-7">
-            <div className="border-b border-clinical-border pb-5 dark:border-slate-800">
-              <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-50 sm:text-2xl">
-                {step === "LOGIN" && "Acceso al Personal del Consultorio"}
-                {step === "2FA" && "Verificación 2FA Diaria Obligatoria"}
-                {step === "PASSWORD_EXPIRED" && "Renovación Obligatoria de Contraseña"}
-              </h1>
-              <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-300">
-                {step === "LOGIN" &&
-                  "Ingresá con tus credenciales institucionales. El acceso se segrega estrictamente según tu rol clínico o técnico."}
-                {step === "2FA" &&
-                  "Ingresá el código TOTP de 6 dígitos de tu app autenticadora. Una vez validado, no volverá a solicitarse hoy."}
-                {step === "PASSWORD_EXPIRED" &&
-                  "Tu contraseña superó la vigencia máxima configurada. Definí una clave nueva distinta a tus últimas 5 contraseñas."}
-              </p>
+            <div className="flex items-start gap-3.5 border-b border-clinical-border pb-5 dark:border-slate-800">
+              <TurnosMedMark size={38} variant="auto" decorative className="mt-0.5" />
+              <div className="min-w-0">
+                <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-50 sm:text-2xl">
+                  {step === "LOGIN" && "Acceso al Personal del Consultorio"}
+                  {step === "2FA" && "Verificación 2FA Diaria Obligatoria"}
+                  {step === "PASSWORD_EXPIRED" && "Renovación Obligatoria de Contraseña"}
+                </h1>
+                <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-300">
+                  {step === "LOGIN" &&
+                    "Ingresá con tus credenciales institucionales. El acceso se segrega estrictamente según tu rol clínico o técnico."}
+                  {step === "2FA" &&
+                    "Ingresá el código TOTP de 6 dígitos de tu app autenticadora. Una vez validado, no volverá a solicitarse hoy."}
+                  {step === "PASSWORD_EXPIRED" &&
+                    "Tu contraseña superó la vigencia máxima configurada. Definí una clave nueva distinta a tus últimas 5 contraseñas."}
+                </p>
+              </div>
             </div>
 
             {sessionNotice && (
@@ -505,6 +504,13 @@ export function AuthPage() {
           </aside>
         </div>
       </main>
+
+      <footer className="border-t border-clinical-border bg-white/70 py-4 dark:border-slate-800 dark:bg-slate-900/60">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 text-xs text-slate-500 dark:text-slate-400 sm:px-6">
+          <TurnosMedLogo tone="auto" size="sm" />
+          <span>Protección de datos de salud · Ley 25.326 y Ley 26.529</span>
+        </div>
+      </footer>
     </div>
   );
 }

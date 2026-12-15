@@ -22,6 +22,7 @@ import { useTheme } from "../context/ThemeContext";
 import { formatCountdown } from "../lib/format";
 import type { PacienteResponse } from "../types/api";
 import { QuickAddPatientModal } from "./QuickAddPatientModal";
+import { TurnosMedLogo, TurnosMedMark } from "./TurnosMedLogo";
 
 interface NavItem {
   to: string;
@@ -138,7 +139,7 @@ export function AppShell({ children, pendingHandoffCount = 0, onPatientCreated }
         )}
       </div>
 
-      <div className="border-t border-clinical-border p-3 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
+      <div className="space-y-2.5 border-t border-clinical-border p-3 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
         {isAdmin ? (
           <p className="leading-relaxed">
             Consola técnica aislada (CA-03): sin acceso a padrón, turnos ni historias clínicas.
@@ -159,6 +160,10 @@ export function AppShell({ children, pendingHandoffCount = 0, onPatientCreated }
             </NavLink>
           </div>
         )}
+        <div className="flex items-center gap-1.5 border-t border-clinical-border/70 pt-2 text-[11px] text-slate-400 dark:border-slate-800/80 dark:text-slate-500">
+          <TurnosMedMark size={16} variant="auto" decorative />
+          <span>TurnosMed · Ley 25.326 / 26.529</span>
+        </div>
       </div>
     </div>
   );
@@ -178,16 +183,11 @@ export function AppShell({ children, pendingHandoffCount = 0, onPatientCreated }
               {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
             </button>
 
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-clinical-teal text-xs font-bold tracking-tight text-white">
-              TM
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-semibold tracking-tight text-white">TurnosMed</span>
-                <span className="hidden rounded bg-slate-800 px-2 py-0.5 text-xs font-medium text-teal-300 sm:inline-block">
-                  {roleBadgeLabel}
-                </span>
-              </div>
+            <div className="flex items-center gap-2.5 min-w-0">
+              <TurnosMedLogo tone="on-dark" size="md" />
+              <span className="hidden rounded bg-slate-800 px-2 py-0.5 text-xs font-medium text-teal-300 sm:inline-block">
+                {roleBadgeLabel}
+              </span>
             </div>
           </div>
 
@@ -258,7 +258,7 @@ export function AppShell({ children, pendingHandoffCount = 0, onPatientCreated }
             />
             <aside className="relative z-10 w-72 max-w-[85vw] bg-white shadow-xl dark:bg-slate-900">
               <div className="flex h-14 items-center justify-between border-b border-clinical-border px-4 dark:border-slate-800">
-                <span className="text-sm font-semibold">Menú de navegación</span>
+                <TurnosMedLogo tone="auto" size="sm" />
                 <button
                   type="button"
                   onClick={() => setMobileMenuOpen(false)}

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="title">
+  <title id="title">TurnosMed — Símbolo Custodia (Modo Oscuro)</title>
+  <g id="symbol">
+    <!-- Optically thinned ~32u wall to counter white-on-dark irradiation -->
+    <path id="shield" fill="#FFFFFF" d="M 57 23 H 107 A 8 8 0 0 1 115 31 V 47 A 8 8 0 0 1 107 55 H 73 A 6 6 0 0 0 67 61 V 134 C 67 169 91 191 123 202 Q 128 204 133 202 C 165 191 189 169 189 134 A 8 8 0 0 1 197 126 H 213 A 8 8 0 0 1 221 134 C 221 181 185 215 134 233 Q 128 235.5 122 233 C 71 215 35 181 35 134 V 45 A 22 22 0 0 1 57 23 Z"/>
+    <path id="cross" fill="#2DD4BF" d="M 166 31 A 8 8 0 0 1 174 23 H 186 A 8 8 0 0 1 194 31 V 50 H 213 A 8 8 0 0 1 221 58 V 70 A 8 8 0 0 1 213 78 H 194 V 97 A 8 8 0 0 1 186 105 H 174 A 8 8 0 0 1 166 97 V 78 H 147 A 8 8 0 0 1 139 70 V 58 A 8 8 0 0 1 147 50 H 166 Z"/>
+  </g>
+</svg>
