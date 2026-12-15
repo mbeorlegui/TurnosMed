@@ -1,0 +1,33 @@
+{
+  "specVersion": "0.91",
+  "host": {
+    "displayName": "TurnosMed",
+    "identifier": "turnosmed-utn.netlify.app"
+  },
+  "entries": [
+    {
+      "@context": "https://agenticresourcediscovery.org/context/v1",
+      "identifier": "urn:air:turnosmed-utn.netlify.app:web:public-booking",
+      "displayName": "Portal Público de Reserva de Turnos",
+      "type": "text/html",
+      "url": "https://turnosmed-utn.netlify.app/reservar",
+      "description": "Portal público para consultar especialidades, profesionales, disponibilidad horaria anónima y reservar turnos médicos.",
+      "representativeQueries": [
+        "Quiero reservar un turno médico online",
+        "Ver horarios disponibles por especialidad y profesional"
+      ]
+    },
+    {
+      "@context": "https://agenticresourcediscovery.org/context/v1",
+      "identifier": "urn:air:turnosmed-utn.netlify.app:web:whatsapp-assistant",
+      "displayName": "Asistente de Turnos WhatsApp TurnosMed",
+      "type": "text/html",
+      "url": "https://turnosmed-utn.netlify.app/whatsapp-sim",
+      "description": "Canal conversacional para consultar turnos disponibles, confirmar o cancelar citas médicas sin acceso a historia clínica.",
+      "representativeQueries": [
+        "Sacar un turno por WhatsApp",
+        "Consultar disponibilidad de turnos con el asistente"
+      ]
+    }
+  ]
+}
