@@ -101,6 +101,19 @@ function useIsDesktopMd(): boolean | null {
   return isDesktop;
 }
 
+const arTimeInputFormatter = new Intl.DateTimeFormat("es-AR", {
+  timeZone: "America/Argentina/Buenos_Aires",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+
+function formatTimeForArInput(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return arTimeInputFormatter.format(d);
+}
+
 function formatIsoDateDisplay(iso: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
   if (!m) return iso;
@@ -475,7 +488,7 @@ export function ReceptionAgendaView({
   };
 
   const handlePickFreeSlot = (slot: SlotDisponibleResponse) => {
-    const slotTime = formatTimeAR(slot.fecha_hora_inicio);
+    const slotTime = formatTimeForArInput(slot.fecha_hora_inicio);
     setNewTurno((prev) => ({
       ...prev,
       id_profesional: slot.id_profesional,
