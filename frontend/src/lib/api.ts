@@ -1,6 +1,7 @@
 import type {
   AdminTelemetryResetResponse,
   AdminTelemetryResponse,
+  AgendaExcepcionResponse,
   AgendaResponse,
   AlergiaResponse,
   AntecedenteResponse,
@@ -8,6 +9,7 @@ import type {
   AuthFlowResponse,
   BackupExecutionResponse,
   BackupHistoryItemResponse,
+  CalendarMonthSummaryResponse,
   CancelDayResponse,
   CategoriaAntecedente,
   CategoriaDocumento,
@@ -25,6 +27,7 @@ import type {
   PacienteResponse,
   ParametrosResponse,
   ProfesionalPublicResponse,
+  PublicCalendarMonthSummaryResponse,
   PublicCancelResponse,
   RecoveryKeyInitResponse,
   RecoveryKeyStatusResponse,
@@ -454,6 +457,122 @@ export function apiPublicAvailability(params: {
   if (params.id_especialidad) qs.set("id_especialidad", params.id_especialidad);
   if (params.max_slots) qs.set("max_slots", String(params.max_slots));
   return apiRequest<SlotDisponibleResponse[]>(`/api/v1/public/availability?${qs.toString()}`);
+}
+
+export async function apiPublicAvailabilityCalendar(params: {
+  year: number;
+  month: number;
+  id_profesional?: string;
+  id_especialidad?: string;
+}): Promise<PublicCalendarMonthSummaryResponse> {
+  const qs = new URLSearchParams({
+    year: String(params.year),
+    month: String(params.month),
+  });
+  if (params.id_profesional) qs.set("id_profesional", params.id_profesional);
+  if (params.id_especialidad) qs.set("id_especialidad", params.id_especialidad);
+  const res = await apiRequest<PublicCalendarMonthSummaryResponse | unknown>(
+    `/api/v1/public/availability/calendar?${qs.toString()}`
+  );
+  if (res && typeof res === "object" && "days" in res && Array.isArray((res as PublicCalendarMonthSummaryResponse).days)) {
+    return res as PublicCalendarMonthSummaryResponse;
+  }
+  return { year: params.year, month: params.month, days: [] };
+}
+
+export async function apiSchedulingCalendarSummary(
+  token: string,
+  params: {
+    year: number;
+    month: number;
+    id_profesional?: string;
+    id_especialidad?: string;
+  }
+): Promise<CalendarMonthSummaryResponse> {
+  const qs = new URLSearchParams({
+    year: String(params.year),
+    month: String(params.month),
+  });
+  if (params.id_profesional) qs.set("id_profesional", params.id_profesional);
+  if (params.id_especialidad) qs.set("id_especialidad", params.id_especialidad);
+  const res = await apiRequest<CalendarMonthSummaryResponse | unknown>(
+    `/api/v1/scheduling/calendar-summary?${qs.toString()}`,
+    { token }
+  );
+  if (res && typeof res === "object" && "days" in res && Array.isArray((res as CalendarMonthSummaryResponse).days)) {
+    return res as CalendarMonthSummaryResponse;
+  }
+  return { year: params.year, month: params.month, days: [] };
+}
+
+export function apiMedicoListMySchedules(token: string): Promise<AgendaResponse[]> {
+  return apiRequest<AgendaResponse[]>("/api/v1/scheduling/my-schedules", { token });
+}
+
+export function apiMedicoApplyGeneralSchedule(
+  token: string,
+  body: {
+    id_especialidad: string;
+    dias_semana: number[];
+    hora_inicio: string;
+    hora_fin: string;
+    duracion_minutos: number;
+    reemplazar_existentes: boolean;
+  }
+): Promise<AgendaResponse[]> {
+  return apiRequest<AgendaResponse[]>("/api/v1/scheduling/my-schedules/general", {
+    method: "PUT",
+    token,
+    body,
+  });
+}
+
+export function apiMedicoDeleteMySchedule(token: string, agendaId: string): Promise<void> {
+  return apiRequest<void>(`/api/v1/scheduling/my-schedules/${agendaId}`, {
+    method: "DELETE",
+    token,
+  });
+}
+
+export function apiMedicoListMyOverrides(
+  token: string,
+  params?: { fecha_desde?: string; fecha_hasta?: string }
+): Promise<AgendaExcepcionResponse[]> {
+  const qs = new URLSearchParams();
+  if (params?.fecha_desde) qs.set("fecha_desde", params.fecha_desde);
+  if (params?.fecha_hasta) qs.set("fecha_hasta", params.fecha_hasta);
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return apiRequest<AgendaExcepcionResponse[]>(`/api/v1/scheduling/my-schedule-overrides${suffix}`, {
+    token,
+  });
+}
+
+export function apiMedicoUpsertMyOverrides(
+  token: string,
+  body: {
+    fecha_inicio: string;
+    fecha_fin?: string | null;
+    solo_dias_laborables?: boolean;
+    no_atiende: boolean;
+    id_especialidad?: string | null;
+    hora_inicio?: string | null;
+    hora_fin?: string | null;
+    duracion_minutos: number;
+    motivo?: string | null;
+  }
+): Promise<AgendaExcepcionResponse[]> {
+  return apiRequest<AgendaExcepcionResponse[]>("/api/v1/scheduling/my-schedule-overrides", {
+    method: "POST",
+    token,
+    body,
+  });
+}
+
+export function apiMedicoDeleteMyOverride(token: string, overrideId: string): Promise<void> {
+  return apiRequest<void>(`/api/v1/scheduling/my-schedule-overrides/${overrideId}`, {
+    method: "DELETE",
+    token,
+  });
 }
 
 export function apiPublicCreateHold(body: {

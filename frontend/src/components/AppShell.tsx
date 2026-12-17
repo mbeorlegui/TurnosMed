@@ -1,5 +1,5 @@
-import { Suspense, lazy, useState, type ReactNode } from "react";
-import { NavLink, useNavigate } from "react-router-dom";
+import { Suspense, lazy, useMemo, useState, type ReactNode } from "react";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   Activity,
   AlertTriangle,
@@ -18,10 +18,12 @@ import {
   X,
 } from "lucide-react";
 
+import { useOptionalAgendaCalendar } from "../context/AgendaCalendarContext";
 import { useAuth, useSessionTimer } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 import { formatCountdown } from "../lib/format";
 import type { PacienteResponse } from "../types/api";
+import { MonthCalendar, type CalendarDayVisualInfo } from "./MonthCalendar";
 import { TurnosMedLogo, TurnosMedMark } from "./TurnosMedLogo";
 
 const QuickAddPatientModal = lazy(() =>
@@ -125,9 +127,26 @@ interface AppShellProps {
 export function AppShell({ children, pendingHandoffCount = 0, onPatientCreated }: AppShellProps) {
   const { user, keepSessionAlive, logout } = useAuth();
   const { isDark, toggleTheme } = useTheme();
+  const agendaCal = useOptionalAgendaCalendar();
   const navigate = useNavigate();
+  const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [quickPatientOpen, setQuickPatientOpen] = useState(false);
+
+  const sidebarCalendarInfo = useMemo<Record<string, CalendarDayVisualInfo>>(() => {
+    if (!agendaCal) return {};
+    const out: Record<string, CalendarDayVisualInfo> = {};
+    for (const [iso, d] of Object.entries(agendaCal.daySummaries)) {
+      out[iso] = {
+        occupied: d.turnos_ocupados,
+        free: d.slots_libres,
+        hasSchedule: d.tiene_agenda,
+        blocked: d.bloqueado,
+        special: Boolean(d.horario_especial),
+      };
+    }
+    return out;
+  }, [agendaCal]);
 
   if (!user) return null;
 
@@ -209,7 +228,7 @@ export function AppShell({ children, pendingHandoffCount = 0, onPatientCreated }
         </nav>
 
         {(isRecepcion || isMedico) && (
-          <div className="pt-3">
+          <div className="space-y-3 pt-3">
             <button
               type="button"
               onClick={() => {
@@ -221,6 +240,30 @@ export function AppShell({ children, pendingHandoffCount = 0, onPatientCreated }
               <UserPlus className="h-4 w-4" aria-hidden="true" />
               + Agregar Paciente
             </button>
+
+            {agendaCal && (
+              <div data-testid="sidebar-mini-calendar">
+                <MonthCalendar
+                  compact
+                  mode="operational"
+                  title="Calendario de turnos"
+                  selectedDate={agendaCal.selectedDate}
+                  viewYear={agendaCal.viewYear}
+                  viewMonth={agendaCal.viewMonth}
+                  onChangeMonth={agendaCal.setViewYearMonth}
+                  onSelectDate={(isoDate) => {
+                    agendaCal.setSelectedDate(isoDate);
+                    setMobileMenuOpen(false);
+                    const targetRoute = isMedico ? "/medico/agenda" : "/recepcion/agenda";
+                    if (location.pathname !== targetRoute) {
+                      navigate(targetRoute);
+                    }
+                  }}
+                  dayInfoMap={sidebarCalendarInfo}
+                  loading={agendaCal.loadingMonth}
+                />
+              </div>
+            )}
           </div>
         )}
       </div>

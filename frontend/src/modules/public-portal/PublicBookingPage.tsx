@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import {
   AlertCircle,
@@ -17,12 +17,18 @@ import {
   Upload,
 } from "lucide-react";
 
+import {
+  MonthCalendar,
+  parseIsoYearMonth,
+  type CalendarDayVisualInfo,
+} from "../../components/MonthCalendar";
 import { PanelSkeleton } from "../../components/Skeleton";
 import { TurnosMedLogo } from "../../components/TurnosMedLogo";
 import { useTheme } from "../../context/ThemeContext";
 import {
   ApiError,
   apiPublicAvailability,
+  apiPublicAvailabilityCalendar,
   apiPublicCancelAppointment,
   apiPublicConfirmHold,
   apiPublicCreateHold,
@@ -76,6 +82,12 @@ export function PublicBookingPage() {
 
   // Step 3: Anonymous availability & Atomic Hold (RN-02 / CA-01)
   const [fromDate, setFromDate] = useState(todayIsoDate);
+  const [singleDayMode, setSingleDayMode] = useState(false);
+  const initialYM = parseIsoYearMonth(todayIsoDate());
+  const [calYear, setCalYear] = useState(initialYM.year);
+  const [calMonth, setCalMonth] = useState(initialYM.month);
+  const [publicCalInfo, setPublicCalInfo] = useState<Record<string, CalendarDayVisualInfo>>({});
+  const [loadingCal, setLoadingCal] = useState(false);
   const [slots, setSlots] = useState<SlotDisponibleResponse[]>([]);
   const [loadingSlots, setLoadingSlots] = useState(false);
   const [holdingSlot, setHoldingSlot] = useState<string | null>(null);
@@ -127,7 +139,7 @@ export function PublicBookingPage() {
     try {
       const list = await apiPublicAvailability({
         fecha_desde: fromDate,
-        fecha_hasta: addDaysIsoDate(fromDate, 14),
+        fecha_hasta: singleDayMode ? fromDate : addDaysIsoDate(fromDate, 14),
         id_especialidad: selectedSpecialtyId || undefined,
         id_profesional: selectedProfId || undefined,
         max_slots: 40,
@@ -138,13 +150,48 @@ export function PublicBookingPage() {
     } finally {
       setLoadingSlots(false);
     }
-  }, [fromDate, selectedSpecialtyId, selectedProfId]);
+  }, [fromDate, singleDayMode, selectedSpecialtyId, selectedProfId]);
 
   useEffect(() => {
     if (step === 3) {
       void loadSlots();
     }
   }, [step, loadSlots]);
+
+  // Load anonymous monthly availability summary for Step 3 colored calendar
+  useEffect(() => {
+    if (step !== 3) return;
+    let cancelled = false;
+    setLoadingCal(true);
+    apiPublicAvailabilityCalendar({
+      year: calYear,
+      month: calMonth,
+      id_especialidad: selectedSpecialtyId || undefined,
+      id_profesional: selectedProfId || undefined,
+    })
+      .then((res) => {
+        if (cancelled) return;
+        const map: Record<string, CalendarDayVisualInfo> = {};
+        for (const d of res.days) {
+          map[d.fecha] = { free: d.slots_libres, hasSchedule: d.tiene_agenda };
+        }
+        setPublicCalInfo(map);
+      })
+      .catch(() => {
+        if (!cancelled) setPublicCalInfo({});
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingCal(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [step, calYear, calMonth, selectedSpecialtyId, selectedProfId]);
+
+  const formattedSelectedFrom = useMemo(() => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(fromDate);
+    return m ? `${m[3]}/${m[2]}/${m[1]}` : fromDate;
+  }, [fromDate]);
 
   // Live 05:00 TTL countdown while hold is active (Step 4)
   useEffect(() => {
@@ -673,7 +720,7 @@ export function PublicBookingPage() {
                 <h2 className="text-base font-semibold text-slate-900 dark:text-slate-50">
                   Seleccioná un horario libre (bloqueo temporal 05:00 min)
                 </h2>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <label htmlFor="pub-from" className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                     Desde
                   </label>
@@ -682,58 +729,122 @@ export function PublicBookingPage() {
                     type="date"
                     min={todayIsoDate()}
                     value={fromDate}
-                    onChange={(e) => setFromDate(e.target.value)}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      setSingleDayMode(false);
+                      setFromDate(next);
+                      if (isValidIsoDate(next)) {
+                        const parsed = parseIsoYearMonth(next);
+                        setCalYear(parsed.year);
+                        setCalMonth(parsed.month);
+                      }
+                    }}
                     onBlur={() => {
                       if (!isValidIsoDate(fromDate)) {
-                        setFromDate(todayIsoDate());
+                        const today = todayIsoDate();
+                        setFromDate(today);
+                        const parsed = parseIsoYearMonth(today);
+                        setCalYear(parsed.year);
+                        setCalMonth(parsed.month);
                       }
                     }}
                     className="rounded-lg border border-clinical-border bg-white px-3 py-1.5 text-xs tabular-nums dark:border-slate-700 dark:bg-slate-950"
                   />
+                  {singleDayMode && (
+                    <button
+                      type="button"
+                      onClick={() => setSingleDayMode(false)}
+                      className="rounded-lg border border-clinical-teal/40 bg-teal-50 px-2.5 py-1.5 text-xs font-semibold text-clinical-teal hover:bg-teal-100 dark:border-teal-800 dark:bg-teal-950/60 dark:text-teal-300"
+                    >
+                      Ver próximos 14 días
+                    </button>
+                  )}
                 </div>
               </div>
 
-              {loadingSlots ? (
-                <PanelSkeleton lines={5} />
-              ) : slots.length === 0 ? (
-                <div className="rounded-lg border border-clinical-border bg-slate-50 p-8 text-center dark:border-slate-800 dark:bg-slate-950/50">
-                  <Calendar className="mx-auto h-7 w-7 text-slate-400" aria-hidden="true" />
-                  <p className="mt-2 text-sm font-semibold text-slate-800 dark:text-slate-100">
-                    Sin horarios libres en los próximos 14 días para este filtro
-                  </p>
-                  <p className="mt-1 text-xs text-slate-500">
-                    Probá cambiando la fecha de inicio o seleccionando otra especialidad/médico.
-                  </p>
+              <div className="grid gap-4 lg:grid-cols-12">
+                <div className="lg:col-span-5" data-testid="public-month-calendar">
+                  <MonthCalendar
+                    mode="public"
+                    title="Días con horarios disponibles"
+                    minDate={todayIsoDate()}
+                    selectedDate={fromDate}
+                    viewYear={calYear}
+                    viewMonth={calMonth}
+                    onChangeMonth={(y, m) => {
+                      setCalYear(y);
+                      setCalMonth(m);
+                    }}
+                    onSelectDate={(iso) => {
+                      setFromDate(iso);
+                      setSingleDayMode(true);
+                    }}
+                    dayInfoMap={publicCalInfo}
+                    loading={loadingCal}
+                  />
                 </div>
-              ) : (
-                <div className="grid max-h-[380px] gap-2.5 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3">
-                  {slots.map((s) => {
-                    const isHolding = holdingSlot === s.fecha_hora_inicio;
-                    return (
+
+                <div className="lg:col-span-7">
+                  {singleDayMode && (
+                    <div className="mb-2.5 flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-1.5 text-xs text-emerald-900 dark:border-emerald-800/70 dark:bg-emerald-950/40 dark:text-emerald-200">
+                      <span>
+                        Mostrando horarios libres del <strong>{formattedSelectedFrom}</strong>
+                      </span>
                       <button
-                        key={`${s.id_profesional}-${s.fecha_hora_inicio}`}
                         type="button"
-                        disabled={Boolean(holdingSlot)}
-                        onClick={() => void handleSelectSlot(s)}
-                        className="rounded-lg border border-clinical-border p-3 text-left transition hover:border-clinical-teal hover:bg-teal-50/60 disabled:opacity-60 dark:border-slate-700 dark:hover:border-teal-500 dark:hover:bg-teal-950/40"
+                        onClick={() => setSingleDayMode(false)}
+                        className="font-semibold underline hover:no-underline"
                       >
-                        <div className="flex items-center justify-between text-xs font-semibold text-clinical-teal dark:text-teal-300">
-                          <span>{formatDateAR(s.fecha_hora_inicio)}</span>
-                          <span className="font-mono text-sm font-bold tabular-nums">
-                            {formatTimeAR(s.fecha_hora_inicio)}
-                          </span>
-                        </div>
-                        <div className="mt-1 text-xs font-medium text-slate-900 dark:text-slate-100">
-                          {s.profesional_nombre}
-                        </div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                          {s.especialidad} · {isHolding ? "Bloqueando..." : `${s.duracion_minutos} min`}
-                        </div>
+                        Ver rango 14 días
                       </button>
-                    );
-                  })}
+                    </div>
+                  )}
+
+                  {loadingSlots ? (
+                    <PanelSkeleton lines={5} />
+                  ) : slots.length === 0 ? (
+                    <div className="rounded-lg border border-clinical-border bg-slate-50 p-8 text-center dark:border-slate-800 dark:bg-slate-950/50">
+                      <Calendar className="mx-auto h-7 w-7 text-slate-400" aria-hidden="true" />
+                      <p className="mt-2 text-sm font-semibold text-slate-800 dark:text-slate-100">
+                        {singleDayMode
+                          ? `Sin horarios libres para el ${formattedSelectedFrom}`
+                          : "Sin horarios libres en los próximos 14 días para este filtro"}
+                      </p>
+                      <p className="mt-1 text-xs text-slate-500">
+                        Probá eligiendo un día marcado en verde en el calendario o cambiando de especialidad/médico.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="grid max-h-[380px] gap-2.5 overflow-y-auto pr-1 sm:grid-cols-2">
+                      {slots.map((s) => {
+                        const isHolding = holdingSlot === s.fecha_hora_inicio;
+                        return (
+                          <button
+                            key={`${s.id_profesional}-${s.fecha_hora_inicio}`}
+                            type="button"
+                            disabled={Boolean(holdingSlot)}
+                            onClick={() => void handleSelectSlot(s)}
+                            className="rounded-lg border border-clinical-border p-3 text-left transition hover:border-clinical-teal hover:bg-teal-50/60 disabled:opacity-60 dark:border-slate-700 dark:hover:border-teal-500 dark:hover:bg-teal-950/40"
+                          >
+                            <div className="flex items-center justify-between text-xs font-semibold text-clinical-teal dark:text-teal-300">
+                              <span>{formatDateAR(s.fecha_hora_inicio)}</span>
+                              <span className="font-mono text-sm font-bold tabular-nums">
+                                {formatTimeAR(s.fecha_hora_inicio)}
+                              </span>
+                            </div>
+                            <div className="mt-1 text-xs font-medium text-slate-900 dark:text-slate-100">
+                              {s.profesional_nombre}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                              {s.especialidad} · {isHolding ? "Bloqueando..." : `${s.duracion_minutos} min`}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
-              )}
+              </div>
 
               <div className="flex justify-start pt-2">
                 <button

@@ -1,8 +1,21 @@
-from datetime import datetime, time
+from datetime import date, datetime, time
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, String, Time, func, text
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Time,
+    UniqueConstraint,
+    func,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -76,6 +89,39 @@ class AgendaDisponibilidad(Base):
     hora_fin: Mapped[time] = mapped_column(Time, nullable=False)
     duracion_minutos: Mapped[int] = mapped_column(Integer, default=30, nullable=False)
     activa: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+
+class AgendaExcepcionDia(Base):
+    """Per-date schedule override configured by a doctor (custom hours or day off, extendable to date ranges)."""
+
+    __tablename__ = "agenda_excepciones_dia"
+    __table_args__ = (
+        UniqueConstraint("id_profesional", "fecha", name="uq_excepcion_profesional_fecha"),
+        CheckConstraint("duracion_minutos > 0", name="excepcion_duracion_positiva"),
+        CheckConstraint(
+            "no_atiende = true OR (hora_inicio IS NOT NULL AND hora_fin IS NOT NULL "
+            "AND hora_fin > hora_inicio AND id_especialidad IS NOT NULL)",
+            name="excepcion_rango_valido",
+        ),
+    )
+
+    id_excepcion: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
+    id_profesional: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("usuarios_internos.id_usuario", ondelete="RESTRICT"), index=True, nullable=False
+    )
+    id_especialidad: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("especialidades.id_especialidad", ondelete="RESTRICT"), index=True, nullable=True
+    )
+    fecha: Mapped[date] = mapped_column(Date, index=True, nullable=False)
+    no_atiende: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    hora_inicio: Mapped[time | None] = mapped_column(Time, nullable=True)
+    hora_fin: Mapped[time | None] = mapped_column(Time, nullable=True)
+    duracion_minutos: Mapped[int] = mapped_column(Integer, default=30, nullable=False)
+    motivo: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )

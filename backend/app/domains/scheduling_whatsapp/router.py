@@ -14,11 +14,14 @@ from app.core.config import get_settings
 from app.domains.scheduling_whatsapp.models import Paciente, SesionWhatsAppHandoff
 from app.domains.scheduling_whatsapp.schemas import (
     AgendaCreate,
+    AgendaExcepcionBatchRequest,
+    AgendaExcepcionResponse,
     AgendaResponse,
     AgendaUpdate,
     AppointmentTransitionRequest,
     BloqueoAgendaCreate,
     BloqueoAgendaResponse,
+    CalendarMonthSummaryResponse,
     CancelDayRequest,
     CancelDayResponse,
     EspecialidadCreate,
@@ -28,10 +31,13 @@ from app.domains.scheduling_whatsapp.schemas import (
     HandoffResolveRequest,
     HandoffTicketResponse,
     InternalAppointmentCreate,
+    MyGeneralScheduleApplyRequest,
+    MyScheduleCreate,
     PacienteCreate,
     PacienteResponse,
     PacienteUpdate,
     ProfesionalPublicResponse,
+    PublicCalendarMonthSummaryResponse,
     PublicCancelRequest,
     PublicCancelResponse,
     PublicConfirmHoldRequest,
@@ -45,33 +51,42 @@ from app.domains.scheduling_whatsapp.schemas import (
     WhatsAppSimulatorMessageRequest,
 )
 from app.domains.scheduling_whatsapp.service import (
+    apply_my_general_schedule,
     cancel_professional_day,
     cancel_public_appointment,
     compute_available_slots,
+    compute_operational_calendar_summary,
+    compute_public_calendar_summary,
     confirm_public_attendance,
     confirm_public_hold,
     create_block,
     create_internal_appointment,
+    create_my_schedule,
     create_patient,
     create_public_hold,
     create_schedule,
     create_specialty,
     delete_block,
+    delete_my_schedule,
+    delete_my_schedule_override,
     delete_schedule,
     get_domain_status,
     get_patient,
     get_waiting_room,
     list_appointments,
     list_blocks,
+    list_my_schedule_overrides,
     list_patients,
     list_public_professionals,
     list_schedules,
     list_specialties,
     release_expired_holds,
     transition_appointment,
+    update_my_schedule,
     update_patient,
     update_schedule,
     update_specialty,
+    upsert_my_schedule_overrides,
 )
 from app.domains.scheduling_whatsapp.whatsapp_orchestrator import (
     dispatch_upcoming_reminders,
@@ -88,6 +103,7 @@ from app.domains.security_admin.dependencies import (
     AdminUser,
     DbSession,
     HandoffUser,
+    HCEWriteUser as MedicoUser,
     OperationalAgendaUser,
 )
 from app.domains.security_admin.models import UsuarioInterno
@@ -244,6 +260,28 @@ def public_availability(
     )
 
 
+@router.get(
+    "/api/v1/public/availability/calendar",
+    response_model=PublicCalendarMonthSummaryResponse,
+    tags=[TAG_SCHEDULING],
+    summary="Resumen mensual anónimo de días con horarios libres (Portal Web Público)",
+)
+def public_availability_calendar(
+    db: DbSession,
+    year: Annotated[int, Query(ge=2020, le=2100)],
+    month: Annotated[int, Query(ge=1, le=12)],
+    id_profesional: Annotated[UUID | None, Query()] = None,
+    id_especialidad: Annotated[UUID | None, Query()] = None,
+) -> PublicCalendarMonthSummaryResponse:
+    return compute_public_calendar_summary(
+        db,
+        year=year,
+        month=month,
+        professional_id=id_profesional,
+        specialty_id=id_especialidad,
+    )
+
+
 @router.post(
     "/api/v1/public/appointments/hold",
     response_model=TurnoResponse,
@@ -348,6 +386,127 @@ def operational_update_patient(
 
 
 # --- 4. Agenda Operativa, Bloqueos, Turnos, Sobreturnos (RN-01) y Cancelación de Jornada (H-03) ---
+
+
+@router.get(
+    "/api/v1/scheduling/calendar-summary",
+    response_model=CalendarMonthSummaryResponse,
+    tags=[TAG_SCHEDULING],
+    summary="Resumen mensual de turnos ocupados, libres y bloqueos por día (Recepción / Médico; ADMIN -> 403)",
+)
+def operational_calendar_summary(
+    actor: OperationalAgendaUser,
+    db: DbSession,
+    year: Annotated[int, Query(ge=2020, le=2100)],
+    month: Annotated[int, Query(ge=1, le=12)],
+    id_profesional: Annotated[UUID | None, Query()] = None,
+    id_especialidad: Annotated[UUID | None, Query()] = None,
+) -> CalendarMonthSummaryResponse:
+    return compute_operational_calendar_summary(
+        db,
+        year=year,
+        month=month,
+        actor=actor,
+        professional_id=id_profesional,
+        specialty_id=id_especialidad,
+    )
+
+
+@router.get(
+    "/api/v1/scheduling/my-schedules",
+    response_model=list[AgendaResponse],
+    tags=[TAG_SCHEDULING],
+    summary="Listar mis franjas horarias semanales generales (exclusivo MEDICO)",
+)
+def medico_list_my_schedules(actor: MedicoUser, db: DbSession) -> list[AgendaResponse]:
+    return list_schedules(db, professional_id=actor.id_usuario)
+
+
+@router.post(
+    "/api/v1/scheduling/my-schedules",
+    response_model=AgendaResponse,
+    status_code=status.HTTP_201_CREATED,
+    tags=[TAG_SCHEDULING],
+    summary="Agregar una franja horaria semanal a mi agenda (exclusivo MEDICO)",
+)
+def medico_create_my_schedule(
+    payload: MyScheduleCreate, actor: MedicoUser, db: DbSession
+) -> AgendaResponse:
+    return create_my_schedule(db, payload, actor)
+
+
+@router.put(
+    "/api/v1/scheduling/my-schedules/general",
+    response_model=list[AgendaResponse],
+    tags=[TAG_SCHEDULING],
+    summary="Configurar horario semanal general para los días seleccionados (exclusivo MEDICO)",
+)
+def medico_apply_general_schedule(
+    payload: MyGeneralScheduleApplyRequest, actor: MedicoUser, db: DbSession
+) -> list[AgendaResponse]:
+    return apply_my_general_schedule(db, payload, actor)
+
+
+@router.patch(
+    "/api/v1/scheduling/my-schedules/{agenda_id}",
+    response_model=AgendaResponse,
+    tags=[TAG_SCHEDULING],
+    summary="Editar una franja horaria semanal propia (exclusivo MEDICO)",
+)
+def medico_update_my_schedule(
+    agenda_id: UUID, payload: AgendaUpdate, actor: MedicoUser, db: DbSession
+) -> AgendaResponse:
+    return update_my_schedule(db, agenda_id, payload, actor)
+
+
+@router.delete(
+    "/api/v1/scheduling/my-schedules/{agenda_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    tags=[TAG_SCHEDULING],
+    summary="Eliminar una franja horaria semanal propia (exclusivo MEDICO)",
+)
+def medico_delete_my_schedule(agenda_id: UUID, actor: MedicoUser, db: DbSession) -> Response:
+    delete_my_schedule(db, agenda_id, actor)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get(
+    "/api/v1/scheduling/my-schedule-overrides",
+    response_model=list[AgendaExcepcionResponse],
+    tags=[TAG_SCHEDULING],
+    summary="Listar mis excepciones de horario por fecha específica (exclusivo MEDICO)",
+)
+def medico_list_my_overrides(
+    actor: MedicoUser,
+    db: DbSession,
+    fecha_desde: Annotated[date | None, Query()] = None,
+    fecha_hasta: Annotated[date | None, Query()] = None,
+) -> list[AgendaExcepcionResponse]:
+    return list_my_schedule_overrides(db, actor, fecha_desde=fecha_desde, fecha_hasta=fecha_hasta)
+
+
+@router.post(
+    "/api/v1/scheduling/my-schedule-overrides",
+    response_model=list[AgendaExcepcionResponse],
+    status_code=status.HTTP_201_CREATED,
+    tags=[TAG_SCHEDULING],
+    summary="Configurar horario especial para un día o extenderlo a días siguientes (exclusivo MEDICO)",
+)
+def medico_upsert_my_overrides(
+    payload: AgendaExcepcionBatchRequest, actor: MedicoUser, db: DbSession
+) -> list[AgendaExcepcionResponse]:
+    return upsert_my_schedule_overrides(db, payload, actor)
+
+
+@router.delete(
+    "/api/v1/scheduling/my-schedule-overrides/{override_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    tags=[TAG_SCHEDULING],
+    summary="Eliminar una excepción de horario por fecha y restaurar horario general (exclusivo MEDICO)",
+)
+def medico_delete_my_override(override_id: UUID, actor: MedicoUser, db: DbSession) -> Response:
+    delete_my_schedule_override(db, override_id, actor)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get(

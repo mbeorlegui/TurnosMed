@@ -4,6 +4,7 @@ CRITICAL ISOLATION INVARIANT (RN-04):
 This module MUST NEVER import anything from `app.domains.clinical_hce`.
 """
 
+import calendar
 from datetime import date, datetime, time, timedelta, timezone
 from uuid import UUID
 
@@ -14,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.domains.scheduling_whatsapp.models import (
     AgendaDisponibilidad,
+    AgendaExcepcionDia,
     BloqueoAgenda,
     Especialidad,
     Paciente,
@@ -22,9 +24,13 @@ from app.domains.scheduling_whatsapp.models import (
 )
 from app.domains.scheduling_whatsapp.schemas import (
     AgendaCreate,
+    AgendaExcepcionBatchRequest,
+    AgendaExcepcionResponse,
     AgendaResponse,
     AgendaUpdate,
     BloqueoAgendaCreate,
+    CalendarDaySummary,
+    CalendarMonthSummaryResponse,
     CancelDayNotificationItem,
     CancelDayRequest,
     CancelDayResponse,
@@ -32,9 +38,13 @@ from app.domains.scheduling_whatsapp.schemas import (
     EspecialidadResponse,
     EspecialidadUpdate,
     InternalAppointmentCreate,
+    MyGeneralScheduleApplyRequest,
+    MyScheduleCreate,
     PacienteCreate,
     PacienteUpdate,
     ProfesionalPublicResponse,
+    PublicCalendarDaySummary,
+    PublicCalendarMonthSummaryResponse,
     PublicCancelRequest,
     PublicCancelResponse,
     PublicConfirmHoldRequest,
@@ -399,6 +409,272 @@ def delete_schedule(db: Session, agenda_id: UUID, actor: UsuarioInterno) -> None
     )
 
 
+# --- 1B. Autogestión de Horario General y Excepciones por Fecha (MEDICO) ---
+
+
+def create_my_schedule(db: Session, payload: MyScheduleCreate, actor: UsuarioInterno) -> AgendaResponse:
+    """Allow an authenticated MEDICO to add a weekly schedule window to their own agenda."""
+    full_payload = AgendaCreate(
+        id_profesional=actor.id_usuario,
+        id_especialidad=payload.id_especialidad,
+        dia_semana=payload.dia_semana,
+        hora_inicio=payload.hora_inicio,
+        hora_fin=payload.hora_fin,
+        duracion_minutos=payload.duracion_minutos,
+    )
+    return create_schedule(db, full_payload, actor)
+
+
+def apply_my_general_schedule(
+    db: Session, payload: MyGeneralScheduleApplyRequest, actor: UsuarioInterno
+) -> list[AgendaResponse]:
+    """Configure a doctor's general weekly schedule across selected weekdays in a single operation."""
+    prof = _validate_active_medico(db, actor.id_usuario)
+    esp = db.get(Especialidad, payload.id_especialidad)
+    if esp is None or not esp.activa:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Especialidad activa no encontrada.")
+
+    if payload.reemplazar_existentes:
+        existing = list(
+            db.scalars(
+                select(AgendaDisponibilidad).where(AgendaDisponibilidad.id_profesional == actor.id_usuario)
+            ).all()
+        )
+        for item in existing:
+            db.delete(item)
+        db.flush()
+
+    for weekday in payload.dias_semana:
+        if not payload.reemplazar_existentes:
+            overlap = db.scalar(
+                select(AgendaDisponibilidad).where(
+                    AgendaDisponibilidad.id_profesional == actor.id_usuario,
+                    AgendaDisponibilidad.dia_semana == weekday,
+                    AgendaDisponibilidad.activa.is_(True),
+                    AgendaDisponibilidad.hora_inicio < payload.hora_fin,
+                    AgendaDisponibilidad.hora_fin > payload.hora_inicio,
+                )
+            )
+            if overlap is not None:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="La franja horaria se superpone con otra agenda activa en uno de los días seleccionados.",
+                )
+        db.add(
+            AgendaDisponibilidad(
+                id_profesional=prof.id_usuario,
+                id_especialidad=esp.id_especialidad,
+                dia_semana=weekday,
+                hora_inicio=payload.hora_inicio,
+                hora_fin=payload.hora_fin,
+                duracion_minutos=payload.duracion_minutos,
+                activa=True,
+            )
+        )
+
+    db.flush()
+    record_audit_event(
+        db,
+        accion="MEDICO_CONFIGURAR_HORARIO_GENERAL",
+        id_usuario=actor.id_usuario,
+        metadata={
+            "dias_semana": payload.dias_semana,
+            "hora_inicio": payload.hora_inicio.isoformat(),
+            "hora_fin": payload.hora_fin.isoformat(),
+            "duracion_minutos": payload.duracion_minutos,
+            "reemplazar_existentes": payload.reemplazar_existentes,
+        },
+    )
+    return list_schedules(db, professional_id=actor.id_usuario)
+
+
+def update_my_schedule(
+    db: Session, agenda_id: UUID, payload: AgendaUpdate, actor: UsuarioInterno
+) -> AgendaResponse:
+    agenda = db.get(AgendaDisponibilidad, agenda_id)
+    if agenda is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Franja horaria no encontrada.")
+    if agenda.id_profesional != actor.id_usuario:
+        record_audit_event(
+            db,
+            accion="INTENTO_403",
+            id_usuario=actor.id_usuario,
+            metadata={"rol": actor.rol, "reason": "Cross-doctor weekly schedule update blocked"},
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Solo podés modificar tus propias franjas horarias.",
+        )
+    return update_schedule(db, agenda_id, payload, actor)
+
+
+def delete_my_schedule(db: Session, agenda_id: UUID, actor: UsuarioInterno) -> None:
+    agenda = db.get(AgendaDisponibilidad, agenda_id)
+    if agenda is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Franja horaria no encontrada.")
+    if agenda.id_profesional != actor.id_usuario:
+        record_audit_event(
+            db,
+            accion="INTENTO_403",
+            id_usuario=actor.id_usuario,
+            metadata={"rol": actor.rol, "reason": "Cross-doctor weekly schedule delete blocked"},
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Solo podés eliminar tus propias franjas horarias.",
+        )
+    delete_schedule(db, agenda_id, actor)
+
+
+def _to_excepcion_response(
+    item: AgendaExcepcionDia, prof_name: str | None, esp_name: str | None
+) -> AgendaExcepcionResponse:
+    return AgendaExcepcionResponse(
+        id_excepcion=item.id_excepcion,
+        id_profesional=item.id_profesional,
+        profesional_nombre=prof_name,
+        id_especialidad=item.id_especialidad,
+        especialidad_nombre=esp_name,
+        fecha=item.fecha,
+        no_atiende=item.no_atiende,
+        hora_inicio=item.hora_inicio,
+        hora_fin=item.hora_fin,
+        duracion_minutos=item.duracion_minutos,
+        motivo=item.motivo,
+        updated_at=item.updated_at,
+    )
+
+
+def list_my_schedule_overrides(
+    db: Session,
+    actor: UsuarioInterno,
+    *,
+    fecha_desde: date | None = None,
+    fecha_hasta: date | None = None,
+) -> list[AgendaExcepcionResponse]:
+    stmt = (
+        select(AgendaExcepcionDia, Especialidad.nombre)
+        .outerjoin(Especialidad, AgendaExcepcionDia.id_especialidad == Especialidad.id_especialidad)
+        .where(AgendaExcepcionDia.id_profesional == actor.id_usuario)
+        .order_by(AgendaExcepcionDia.fecha)
+    )
+    if fecha_desde is not None:
+        stmt = stmt.where(AgendaExcepcionDia.fecha >= fecha_desde)
+    if fecha_hasta is not None:
+        stmt = stmt.where(AgendaExcepcionDia.fecha <= fecha_hasta)
+
+    rows = db.execute(stmt).all()
+    return [_to_excepcion_response(item, actor.nombre_completo, esp_name) for item, esp_name in rows]
+
+
+def upsert_my_schedule_overrides(
+    db: Session, payload: AgendaExcepcionBatchRequest, actor: UsuarioInterno
+) -> list[AgendaExcepcionResponse]:
+    """Create or update per-date schedule overrides for one date or extended across subsequent dates."""
+    prof = _validate_active_medico(db, actor.id_usuario)
+    esp_name: str | None = None
+    esp_id: UUID | None = None
+    if not payload.no_atiende:
+        assert payload.id_especialidad is not None
+        esp = db.get(Especialidad, payload.id_especialidad)
+        if esp is None or not esp.activa:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Especialidad activa no encontrada.")
+        esp_id = esp.id_especialidad
+        esp_name = esp.nombre
+
+    end_date = payload.fecha_fin or payload.fecha_inicio
+    target_dates: list[date] = []
+    cur = payload.fecha_inicio
+    while cur <= end_date:
+        if not payload.solo_dias_laborables or cur.weekday() < 5:
+            target_dates.append(cur)
+        cur += timedelta(days=1)
+
+    if not target_dates:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="El rango seleccionado no contiene días aplicables con el filtro elegido.",
+        )
+
+    existing_rows = list(
+        db.scalars(
+            select(AgendaExcepcionDia).where(
+                AgendaExcepcionDia.id_profesional == prof.id_usuario,
+                AgendaExcepcionDia.fecha.in_(target_dates),
+            )
+        ).all()
+    )
+    by_date = {row.fecha: row for row in existing_rows}
+
+    saved: list[AgendaExcepcionDia] = []
+    clean_motivo = payload.motivo.strip() if payload.motivo and payload.motivo.strip() else None
+    for d in target_dates:
+        row = by_date.get(d)
+        if row is None:
+            row = AgendaExcepcionDia(
+                id_profesional=prof.id_usuario,
+                id_especialidad=None if payload.no_atiende else esp_id,
+                fecha=d,
+                no_atiende=payload.no_atiende,
+                hora_inicio=None if payload.no_atiende else payload.hora_inicio,
+                hora_fin=None if payload.no_atiende else payload.hora_fin,
+                duracion_minutos=payload.duracion_minutos,
+                motivo=clean_motivo,
+            )
+            db.add(row)
+        else:
+            row.no_atiende = payload.no_atiende
+            row.id_especialidad = None if payload.no_atiende else esp_id
+            row.hora_inicio = None if payload.no_atiende else payload.hora_inicio
+            row.hora_fin = None if payload.no_atiende else payload.hora_fin
+            row.duracion_minutos = payload.duracion_minutos
+            row.motivo = clean_motivo
+            db.add(row)
+        saved.append(row)
+
+    db.flush()
+    record_audit_event(
+        db,
+        accion="MEDICO_CONFIGURAR_EXCEPCION_HORARIO",
+        id_usuario=actor.id_usuario,
+        metadata={
+            "fecha_inicio": payload.fecha_inicio.isoformat(),
+            "fecha_fin": end_date.isoformat(),
+            "dias_aplicados": len(saved),
+            "no_atiende": payload.no_atiende,
+        },
+    )
+    for row in saved:
+        db.refresh(row)
+
+    return [_to_excepcion_response(row, prof.nombre_completo, esp_name) for row in saved]
+
+
+def delete_my_schedule_override(db: Session, override_id: UUID, actor: UsuarioInterno) -> None:
+    row = db.get(AgendaExcepcionDia, override_id)
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Excepción de horario no encontrada.")
+    if row.id_profesional != actor.id_usuario:
+        record_audit_event(
+            db,
+            accion="INTENTO_403",
+            id_usuario=actor.id_usuario,
+            metadata={"rol": actor.rol, "reason": "Cross-doctor schedule override delete blocked"},
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Solo podés eliminar tus propias excepciones de horario.",
+        )
+    fecha_str = row.fecha.isoformat()
+    db.delete(row)
+    record_audit_event(
+        db,
+        accion="MEDICO_ELIMINAR_EXCEPCION_HORARIO",
+        id_usuario=actor.id_usuario,
+        metadata={"id_excepcion": str(override_id), "fecha": fecha_str},
+    )
+
+
 # --- 2. Bloqueos de Agenda (RF-01 — Recepción / Médico) ---
 
 
@@ -538,6 +814,33 @@ def release_expired_holds(db: Session, *, now_utc: datetime | None = None, commi
     return int(res.rowcount or 0)
 
 
+def _load_active_overrides_map(
+    db: Session,
+    *,
+    fecha_desde: date,
+    fecha_hasta: date,
+    professional_id: UUID | None = None,
+) -> dict[tuple[UUID, date], tuple[AgendaExcepcionDia, str, str | None]]:
+    """Load per-date overrides for active licensed physicians in [fecha_desde, fecha_hasta]."""
+    stmt = (
+        select(AgendaExcepcionDia, UsuarioInterno.nombre_completo, Especialidad.nombre)
+        .join(UsuarioInterno, AgendaExcepcionDia.id_profesional == UsuarioInterno.id_usuario)
+        .outerjoin(Especialidad, AgendaExcepcionDia.id_especialidad == Especialidad.id_especialidad)
+        .where(
+            AgendaExcepcionDia.fecha >= fecha_desde,
+            AgendaExcepcionDia.fecha <= fecha_hasta,
+            UsuarioInterno.activo.is_(True),
+            UsuarioInterno.rol == "MEDICO",
+            UsuarioInterno.numero_matricula.is_not(None),
+        )
+    )
+    if professional_id is not None:
+        stmt = stmt.where(AgendaExcepcionDia.id_profesional == professional_id)
+
+    rows = db.execute(stmt).all()
+    return {(ov.id_profesional, ov.fecha): (ov, prof_name, esp_name) for ov, prof_name, esp_name in rows}
+
+
 def compute_available_slots(
     db: Session,
     *,
@@ -548,7 +851,7 @@ def compute_available_slots(
     max_slots: int = 50,
     now_utc: datetime | None = None,
 ) -> list[SlotDisponibleResponse]:
-    """Compute anonymous free appointment slots respecting weekly schedules, blocks, and active appointments."""
+    """Compute anonymous free slots respecting weekly schedules, per-date overrides, blocks and active appointments."""
     ref_now = now_utc or datetime.now(timezone.utc)
     release_expired_holds(db, now_utc=ref_now, commit=True)
 
@@ -576,10 +879,17 @@ def compute_available_slots(
         agendas_stmt = agendas_stmt.where(AgendaDisponibilidad.id_especialidad == specialty_id)
 
     agenda_rows = db.execute(agendas_stmt).all()
-    if not agenda_rows:
+    overrides_map = _load_active_overrides_map(
+        db,
+        fecha_desde=fecha_desde,
+        fecha_hasta=end_date,
+        professional_id=professional_id,
+    )
+
+    prof_ids = {ag.id_profesional for ag, _, _ in agenda_rows} | {pid for pid, _ in overrides_map}
+    if not prof_ids:
         return []
 
-    prof_ids = {ag.id_profesional for ag, _, _ in agenda_rows}
     range_start, _ = _day_bounds_ar(fecha_desde)
     _, range_end = _day_bounds_ar(end_date)
 
@@ -610,41 +920,81 @@ def compute_available_slots(
         for t in occupied
     }
 
+    agendas_by_prof_day: dict[tuple[UUID, int], list[tuple[AgendaDisponibilidad, str, str]]] = {}
+    for ag, prof_name, esp_name in agenda_rows:
+        agendas_by_prof_day.setdefault((ag.id_profesional, ag.dia_semana), []).append((ag, prof_name, esp_name))
+
     slots: list[SlotDisponibleResponse] = []
     cur_date = fecha_desde
     while cur_date <= end_date and len(slots) < max_slots:
         weekday = cur_date.weekday()
-        for ag, prof_name, esp_name in agenda_rows:
-            if ag.dia_semana != weekday:
-                continue
-            slot_dt = datetime.combine(cur_date, ag.hora_inicio, tzinfo=ARGENTINA_TZ)
-            window_end = datetime.combine(cur_date, ag.hora_fin, tzinfo=ARGENTINA_TZ)
-            step = timedelta(minutes=ag.duracion_minutos)
-
-            while slot_dt + step <= window_end:
-                slot_end = slot_dt + step
-                slot_utc = slot_dt.astimezone(timezone.utc)
-                if slot_utc > ref_now:
-                    is_blocked = any(
-                        b.id_profesional == ag.id_profesional
-                        and _ensure_aware(b.fecha_hora_inicio) < slot_end
-                        and _ensure_aware(b.fecha_hora_fin) > slot_dt
-                        for b in blocks
-                    )
-                    if not is_blocked and (ag.id_profesional, slot_utc) not in occupied_set:
-                        slots.append(
-                            SlotDisponibleResponse(
-                                id_profesional=ag.id_profesional,
-                                profesional_nombre=prof_name,
-                                id_especialidad=ag.id_especialidad,
-                                especialidad=esp_name,
-                                fecha_hora_inicio=slot_dt,
-                                duracion_minutos=ag.duracion_minutos,
-                            )
+        for prof_id in prof_ids:
+            # Build effective windows for (prof_id, cur_date): per-date override takes precedence over weekly schedule
+            windows: list[tuple[time, time, int, UUID, str, str]] = []
+            ov_entry = overrides_map.get((prof_id, cur_date))
+            if ov_entry is not None:
+                ov, prof_name, esp_name = ov_entry
+                if (
+                    not ov.no_atiende
+                    and ov.hora_inicio is not None
+                    and ov.hora_fin is not None
+                    and ov.id_especialidad is not None
+                    and (specialty_id is None or ov.id_especialidad == specialty_id)
+                ):
+                    windows.append(
+                        (
+                            ov.hora_inicio,
+                            ov.hora_fin,
+                            ov.duracion_minutos,
+                            ov.id_especialidad,
+                            prof_name,
+                            esp_name or "Consulta",
                         )
-                        if len(slots) >= max_slots:
-                            break
-                slot_dt += step
+                    )
+            else:
+                for ag, prof_name, esp_name in agendas_by_prof_day.get((prof_id, weekday), []):
+                    windows.append(
+                        (
+                            ag.hora_inicio,
+                            ag.hora_fin,
+                            ag.duracion_minutos,
+                            ag.id_especialidad,
+                            prof_name,
+                            esp_name,
+                        )
+                    )
+
+            for h_ini, h_fin, dur, esp_id, prof_name, esp_name in windows:
+                slot_dt = datetime.combine(cur_date, h_ini, tzinfo=ARGENTINA_TZ)
+                window_end = datetime.combine(cur_date, h_fin, tzinfo=ARGENTINA_TZ)
+                step = timedelta(minutes=dur)
+
+                while slot_dt + step <= window_end:
+                    slot_end = slot_dt + step
+                    slot_utc = slot_dt.astimezone(timezone.utc)
+                    if slot_utc > ref_now:
+                        is_blocked = any(
+                            b.id_profesional == prof_id
+                            and _ensure_aware(b.fecha_hora_inicio) < slot_end
+                            and _ensure_aware(b.fecha_hora_fin) > slot_dt
+                            for b in blocks
+                        )
+                        if not is_blocked and (prof_id, slot_utc) not in occupied_set:
+                            slots.append(
+                                SlotDisponibleResponse(
+                                    id_profesional=prof_id,
+                                    profesional_nombre=prof_name,
+                                    id_especialidad=esp_id,
+                                    especialidad=esp_name,
+                                    fecha_hora_inicio=slot_dt,
+                                    duracion_minutos=dur,
+                                )
+                            )
+                            if len(slots) >= max_slots:
+                                break
+                    slot_dt += step
+                if len(slots) >= max_slots:
+                    break
             if len(slots) >= max_slots:
                 break
         cur_date += timedelta(days=1)
@@ -653,30 +1003,263 @@ def compute_available_slots(
     return slots[:max_slots]
 
 
+def _compute_calendar_days(
+    db: Session,
+    *,
+    year: int,
+    month: int,
+    professional_id: UUID | None = None,
+    specialty_id: UUID | None = None,
+    now_utc: datetime | None = None,
+) -> list[CalendarDaySummary]:
+    """Compute per-day operational and availability counts for a full calendar month (including per-date overrides)."""
+    ref_now = now_utc or datetime.now(timezone.utc)
+    release_expired_holds(db, now_utc=ref_now, commit=True)
+
+    _, days_in_month = calendar.monthrange(year, month)
+    first_day = date(year, month, 1)
+    last_day = date(year, month, days_in_month)
+
+    agendas_stmt = (
+        select(AgendaDisponibilidad)
+        .join(UsuarioInterno, AgendaDisponibilidad.id_profesional == UsuarioInterno.id_usuario)
+        .join(Especialidad, AgendaDisponibilidad.id_especialidad == Especialidad.id_especialidad)
+        .where(
+            AgendaDisponibilidad.activa.is_(True),
+            UsuarioInterno.activo.is_(True),
+            UsuarioInterno.rol == "MEDICO",
+            UsuarioInterno.numero_matricula.is_not(None),
+            Especialidad.activa.is_(True),
+        )
+    )
+    if professional_id is not None:
+        agendas_stmt = agendas_stmt.where(AgendaDisponibilidad.id_profesional == professional_id)
+    if specialty_id is not None:
+        agendas_stmt = agendas_stmt.where(AgendaDisponibilidad.id_especialidad == specialty_id)
+
+    agendas = list(db.scalars(agendas_stmt).all())
+    overrides_map = _load_active_overrides_map(
+        db,
+        fecha_desde=first_day,
+        fecha_hasta=last_day,
+        professional_id=professional_id,
+    )
+    prof_ids = {ag.id_profesional for ag in agendas} | {pid for pid, _ in overrides_map}
+
+    range_start, _ = _day_bounds_ar(first_day)
+    _, range_end = _day_bounds_ar(last_day)
+
+    blocks: list[BloqueoAgenda] = []
+    if prof_ids:
+        blocks = list(
+            db.scalars(
+                select(BloqueoAgenda).where(
+                    BloqueoAgenda.id_profesional.in_(prof_ids),
+                    BloqueoAgenda.fecha_hora_inicio < range_end,
+                    BloqueoAgenda.fecha_hora_fin > range_start,
+                )
+            ).all()
+        )
+
+    appts_stmt = select(Turno).where(
+        Turno.fecha_hora_inicio >= range_start,
+        Turno.fecha_hora_inicio < range_end,
+    )
+    if professional_id is not None:
+        appts_stmt = appts_stmt.where(Turno.id_profesional == professional_id)
+    if specialty_id is not None:
+        appts_stmt = appts_stmt.where(Turno.id_especialidad == specialty_id)
+    month_appts = list(db.scalars(appts_stmt).all())
+
+    occupied_slots_set: set[tuple[UUID, datetime]] = set()
+    occupied_by_day: dict[date, int] = {}
+    total_by_day: dict[date, int] = {}
+    for t in month_appts:
+        dt_ar = _ensure_aware(t.fecha_hora_inicio).astimezone(ARGENTINA_TZ)
+        day_key = dt_ar.date()
+        total_by_day[day_key] = total_by_day.get(day_key, 0) + 1
+        if t.estado != "CANCELADO":
+            occupied_by_day[day_key] = occupied_by_day.get(day_key, 0) + 1
+        if not t.es_sobreturno and t.estado in ACTIVE_OCCUPYING_STATES:
+            occupied_slots_set.add((t.id_profesional, _ensure_aware(t.fecha_hora_inicio).astimezone(timezone.utc)))
+
+    agendas_by_prof_day: dict[tuple[UUID, int], list[AgendaDisponibilidad]] = {}
+    for ag in agendas:
+        agendas_by_prof_day.setdefault((ag.id_profesional, ag.dia_semana), []).append(ag)
+
+    summaries: list[CalendarDaySummary] = []
+    for day_num in range(1, days_in_month + 1):
+        cur_date = date(year, month, day_num)
+        weekday = cur_date.weekday()
+        tiene_agenda = False
+        free_count = 0
+        blocked_any = False
+        has_special_override = False
+
+        for prof_id in prof_ids:
+            day_windows: list[tuple[time, time, int]] = []
+            ov_entry = overrides_map.get((prof_id, cur_date))
+            if ov_entry is not None:
+                ov = ov_entry[0]
+                has_special_override = True
+                if ov.no_atiende:
+                    blocked_any = True
+                elif (
+                    ov.hora_inicio is not None
+                    and ov.hora_fin is not None
+                    and (specialty_id is None or ov.id_especialidad == specialty_id)
+                ):
+                    day_windows.append((ov.hora_inicio, ov.hora_fin, ov.duracion_minutos))
+            else:
+                for ag in agendas_by_prof_day.get((prof_id, weekday), []):
+                    day_windows.append((ag.hora_inicio, ag.hora_fin, ag.duracion_minutos))
+
+            if day_windows:
+                tiene_agenda = True
+
+            for h_ini, h_fin, dur in day_windows:
+                slot_dt = datetime.combine(cur_date, h_ini, tzinfo=ARGENTINA_TZ)
+                window_end = datetime.combine(cur_date, h_fin, tzinfo=ARGENTINA_TZ)
+                step = timedelta(minutes=dur)
+                if any(
+                    b.id_profesional == prof_id
+                    and _ensure_aware(b.fecha_hora_inicio) < window_end
+                    and _ensure_aware(b.fecha_hora_fin) > slot_dt
+                    for b in blocks
+                ):
+                    blocked_any = True
+
+                while slot_dt + step <= window_end:
+                    slot_end = slot_dt + step
+                    slot_utc = slot_dt.astimezone(timezone.utc)
+                    if slot_utc > ref_now:
+                        is_blocked = any(
+                            b.id_profesional == prof_id
+                            and _ensure_aware(b.fecha_hora_inicio) < slot_end
+                            and _ensure_aware(b.fecha_hora_fin) > slot_dt
+                            for b in blocks
+                        )
+                        if not is_blocked and (prof_id, slot_utc) not in occupied_slots_set:
+                            free_count += 1
+                    slot_dt += step
+
+        summaries.append(
+            CalendarDaySummary(
+                fecha=cur_date,
+                turnos_ocupados=occupied_by_day.get(cur_date, 0),
+                turnos_totales=total_by_day.get(cur_date, 0),
+                slots_libres=free_count,
+                tiene_agenda=tiene_agenda,
+                bloqueado=blocked_any,
+                horario_especial=has_special_override,
+            )
+        )
+
+    return summaries
+
+
+def compute_operational_calendar_summary(
+    db: Session,
+    *,
+    year: int,
+    month: int,
+    actor: UsuarioInterno,
+    professional_id: UUID | None = None,
+    specialty_id: UUID | None = None,
+) -> CalendarMonthSummaryResponse:
+    """Monthly operational calendar summary for RECEPCIONISTA/MEDICO (enforces cross-doctor isolation)."""
+    effective_prof_id = actor.id_usuario if actor.rol == "MEDICO" else professional_id
+    days = _compute_calendar_days(
+        db,
+        year=year,
+        month=month,
+        professional_id=effective_prof_id,
+        specialty_id=specialty_id,
+    )
+    return CalendarMonthSummaryResponse(year=year, month=month, days=days)
+
+
+def compute_public_calendar_summary(
+    db: Session,
+    *,
+    year: int,
+    month: int,
+    professional_id: UUID | None = None,
+    specialty_id: UUID | None = None,
+) -> PublicCalendarMonthSummaryResponse:
+    """Anonymous monthly availability summary for /reservar (Ley 25.326: zero patient or occupied counts)."""
+    days = _compute_calendar_days(
+        db,
+        year=year,
+        month=month,
+        professional_id=professional_id,
+        specialty_id=specialty_id,
+    )
+    return PublicCalendarMonthSummaryResponse(
+        year=year,
+        month=month,
+        days=[
+            PublicCalendarDaySummary(
+                fecha=d.fecha,
+                slots_libres=d.slots_libres,
+                tiene_agenda=d.tiene_agenda,
+            )
+            for d in days
+        ],
+    )
+
+
 def _find_matching_schedule_and_check_blocks(
     db: Session, *, professional_id: UUID, slot_dt: datetime, specialty_id: UUID | None
-) -> AgendaDisponibilidad:
+) -> AgendaDisponibilidad | AgendaExcepcionDia:
     slot_ar = _ensure_aware(slot_dt).astimezone(ARGENTINA_TZ)
-    weekday = slot_ar.weekday()
+    target_date = slot_ar.date()
 
-    stmt = select(AgendaDisponibilidad).where(
-        AgendaDisponibilidad.id_profesional == professional_id,
-        AgendaDisponibilidad.dia_semana == weekday,
-        AgendaDisponibilidad.activa.is_(True),
+    # Check per-date schedule override FIRST (replaces weekly schedule for that date)
+    override = db.scalar(
+        select(AgendaExcepcionDia).where(
+            AgendaExcepcionDia.id_profesional == professional_id,
+            AgendaExcepcionDia.fecha == target_date,
+        )
     )
-    if specialty_id is not None:
-        stmt = stmt.where(AgendaDisponibilidad.id_especialidad == specialty_id)
 
-    agendas = list(db.scalars(stmt).all())
-    matched: AgendaDisponibilidad | None = None
-    for ag in agendas:
-        win_start = datetime.combine(slot_ar.date(), ag.hora_inicio, tzinfo=ARGENTINA_TZ)
-        win_end = datetime.combine(slot_ar.date(), ag.hora_fin, tzinfo=ARGENTINA_TZ)
-        if win_start <= slot_ar and slot_ar + timedelta(minutes=ag.duracion_minutos) <= win_end:
-            delta_minutes = int((slot_ar - win_start).total_seconds() // 60)
-            if delta_minutes % ag.duracion_minutos == 0 and (slot_ar - win_start).total_seconds() % 60 == 0:
-                matched = ag
-                break
+    matched: AgendaDisponibilidad | AgendaExcepcionDia | None = None
+    if override is not None:
+        if override.no_atiende:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="El profesional configuró esta fecha como día sin atención.",
+            )
+        if (
+            override.hora_inicio is not None
+            and override.hora_fin is not None
+            and (specialty_id is None or override.id_especialidad == specialty_id)
+        ):
+            win_start = datetime.combine(target_date, override.hora_inicio, tzinfo=ARGENTINA_TZ)
+            win_end = datetime.combine(target_date, override.hora_fin, tzinfo=ARGENTINA_TZ)
+            if win_start <= slot_ar and slot_ar + timedelta(minutes=override.duracion_minutos) <= win_end:
+                delta_minutes = int((slot_ar - win_start).total_seconds() // 60)
+                if delta_minutes % override.duracion_minutos == 0 and (slot_ar - win_start).total_seconds() % 60 == 0:
+                    matched = override
+    else:
+        weekday = slot_ar.weekday()
+        stmt = select(AgendaDisponibilidad).where(
+            AgendaDisponibilidad.id_profesional == professional_id,
+            AgendaDisponibilidad.dia_semana == weekday,
+            AgendaDisponibilidad.activa.is_(True),
+        )
+        if specialty_id is not None:
+            stmt = stmt.where(AgendaDisponibilidad.id_especialidad == specialty_id)
+
+        agendas = list(db.scalars(stmt).all())
+        for ag in agendas:
+            win_start = datetime.combine(target_date, ag.hora_inicio, tzinfo=ARGENTINA_TZ)
+            win_end = datetime.combine(target_date, ag.hora_fin, tzinfo=ARGENTINA_TZ)
+            if win_start <= slot_ar and slot_ar + timedelta(minutes=ag.duracion_minutos) <= win_end:
+                delta_minutes = int((slot_ar - win_start).total_seconds() // 60)
+                if delta_minutes % ag.duracion_minutos == 0 and (slot_ar - win_start).total_seconds() % 60 == 0:
+                    matched = ag
+                    break
 
     if matched is None:
         raise HTTPException(

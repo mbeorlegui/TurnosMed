@@ -98,6 +98,83 @@ class AgendaResponse(BaseModel):
     updated_at: datetime
 
 
+class MyScheduleCreate(BaseModel):
+    id_especialidad: UUID
+    dia_semana: int = Field(..., ge=0, le=6, description="0=Lunes .. 6=Domingo")
+    hora_inicio: time
+    hora_fin: time
+    duracion_minutos: int = Field(default=30, ge=5, le=240)
+
+    @model_validator(mode="after")
+    def validate_range(self) -> "MyScheduleCreate":
+        if self.hora_fin <= self.hora_inicio:
+            raise ValueError("hora_fin debe ser posterior a hora_inicio.")
+        return self
+
+
+class MyGeneralScheduleApplyRequest(BaseModel):
+    id_especialidad: UUID
+    dias_semana: list[int] = Field(..., min_length=1, max_length=7)
+    hora_inicio: time
+    hora_fin: time
+    duracion_minutos: int = Field(default=30, ge=5, le=240)
+    reemplazar_existentes: bool = True
+
+    @model_validator(mode="after")
+    def validate_general(self) -> "MyGeneralScheduleApplyRequest":
+        if self.hora_fin <= self.hora_inicio:
+            raise ValueError("hora_fin debe ser posterior a hora_inicio.")
+        cleaned = sorted({int(d) for d in self.dias_semana})
+        if any(d < 0 or d > 6 for d in cleaned):
+            raise ValueError("dias_semana debe contener valores entre 0 (Lunes) y 6 (Domingo).")
+        self.dias_semana = cleaned
+        return self
+
+
+class AgendaExcepcionBatchRequest(BaseModel):
+    fecha_inicio: date
+    fecha_fin: date | None = None
+    solo_dias_laborables: bool = False
+    no_atiende: bool = False
+    id_especialidad: UUID | None = None
+    hora_inicio: time | None = None
+    hora_fin: time | None = None
+    duracion_minutos: int = Field(default=30, ge=5, le=240)
+    motivo: str | None = Field(default=None, max_length=255)
+
+    @model_validator(mode="after")
+    def validate_override(self) -> "AgendaExcepcionBatchRequest":
+        end = self.fecha_fin or self.fecha_inicio
+        if end < self.fecha_inicio:
+            raise ValueError("fecha_fin debe ser igual o posterior a fecha_inicio.")
+        if (end - self.fecha_inicio).days > 60:
+            raise ValueError("No se puede extender un horario especial más de 60 días por vez.")
+        self.fecha_fin = end
+        if not self.no_atiende:
+            if self.id_especialidad is None:
+                raise ValueError("Debés seleccionar una especialidad para el horario especial.")
+            if self.hora_inicio is None or self.hora_fin is None:
+                raise ValueError("Debés indicar hora_inicio y hora_fin para el horario especial.")
+            if self.hora_fin <= self.hora_inicio:
+                raise ValueError("hora_fin debe ser posterior a hora_inicio.")
+        return self
+
+
+class AgendaExcepcionResponse(BaseModel):
+    id_excepcion: UUID
+    id_profesional: UUID
+    profesional_nombre: str | None = None
+    id_especialidad: UUID | None = None
+    especialidad_nombre: str | None = None
+    fecha: date
+    no_atiende: bool
+    hora_inicio: time | None = None
+    hora_fin: time | None = None
+    duracion_minutos: int
+    motivo: str | None = None
+    updated_at: datetime
+
+
 class BloqueoAgendaCreate(BaseModel):
     id_profesional: UUID
     fecha_hora_inicio: datetime
@@ -180,6 +257,34 @@ class SlotDisponibleResponse(BaseModel):
     especialidad: str
     fecha_hora_inicio: datetime
     duracion_minutos: int
+
+
+class CalendarDaySummary(BaseModel):
+    fecha: date
+    turnos_ocupados: int = 0
+    turnos_totales: int = 0
+    slots_libres: int = 0
+    tiene_agenda: bool = False
+    bloqueado: bool = False
+    horario_especial: bool = False
+
+
+class CalendarMonthSummaryResponse(BaseModel):
+    year: int
+    month: int
+    days: list[CalendarDaySummary]
+
+
+class PublicCalendarDaySummary(BaseModel):
+    fecha: date
+    slots_libres: int = 0
+    tiene_agenda: bool = False
+
+
+class PublicCalendarMonthSummaryResponse(BaseModel):
+    year: int
+    month: int
+    days: list[PublicCalendarDaySummary]
 
 
 class PublicHoldRequest(BaseModel):
