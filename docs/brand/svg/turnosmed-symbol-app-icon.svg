@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256"><title>TurnosMed — Símbolo Custodia</title><rect width="256" height="256" rx="57.6" fill="#0F172A"/><g transform="translate(25.47 22.41) scale(0.801)">
+  <title id="title">TurnosMed — Símbolo Custodia (Corte Tamaño Pequeño sobre Oscuro)</title>
+  <g id="symbol">
+    <path id="shield" fill="#FFFFFF" d="M 54 20 H 110 A 8 8 0 0 1 118 28 V 50 A 8 8 0 0 1 110 58 H 74 A 6 6 0 0 0 68 64 V 134 C 68 166 91 188 123 199 Q 128 201 133 199 C 165 188 188 166 188 134 A 8 8 0 0 1 196 126 H 218 A 8 8 0 0 1 226 134 C 226 184 188 218 134 236 Q 128 238.5 122 236 C 68 218 30 184 30 134 V 44 A 24 24 0 0 1 54 20 Z"/>
+    <path id="cross" fill="#2DD4BF" d="M 166 28 A 8 8 0 0 1 174 20 H 192 A 8 8 0 0 1 200 28 V 46 H 218 A 8 8 0 0 1 226 54 V 72 A 8 8 0 0 1 218 80 H 200 V 98 A 8 8 0 0 1 192 106 H 174 A 8 8 0 0 1 166 98 V 80 H 148 A 8 8 0 0 1 140 72 V 54 A 8 8 0 0 1 148 46 H 166 Z"/>
+  </g>
+</g></svg>

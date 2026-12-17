@@ -1,0 +1,11 @@
+# TurnosMed
+
+> Plataforma web de gestión de turnos médicos, sala de espera en vivo, asistente híbrido de WhatsApp e historia clínica electrónica.
+
+## Canales Públicos
+- [Portal de Reserva Web](https://turnosmed-utn.netlify.app/reservar): Reserva online de turnos médicos por especialidad, profesional y franja horaria con bloqueo temporal de 5 minutos.
+- [Simulador WhatsApp Híbrido](https://turnosmed-utn.netlify.app/whatsapp-sim): Asistente conversacional para consulta de disponibilidad y gestión de turnos.
+- [Acceso de Personal](https://turnosmed-utn.netlify.app/login): Portal de autenticación con 2FA para Recepción, Médicos y Administración.
+
+## Políticas de Acceso
+- Las rutas `/admin/`, `/medico/` y `/recepcion/` son privadas, requieren sesión autenticada por rol y no deben ser indexadas ni rastreadas.

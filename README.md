@@ -1,3 +1,11 @@
+<p align="left">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./docs/brand/svg/turnosmed-horizontal-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="./docs/brand/svg/turnosmed-horizontal-color.svg" />
+    <img alt="TurnosMed" src="./docs/brand/svg/turnosmed-horizontal-color.svg" height="52" />
+  </picture>
+</p>
+
 # TurnosMed
 
 [![TurnosMed CI](https://github.com/mbeorlegui/TurnosMed/actions/workflows/ci.yml/badge.svg)](https://github.com/mbeorlegui/TurnosMed/actions/workflows/ci.yml)
@@ -5,7 +13,7 @@
 **Sistema de Gestión de Turnos Multicanal, Sala de Espera e Historia Clínica Electrónica** diseñado para consultorios multiprofesionales bajo el marco regulatorio argentino (**Ley 25.326** de Protección de Datos Personales y **Ley 26.529** de Derechos del Paciente).
 
 > **Documentación fuente única de verdad:**  
-> [Design.md](./Design.md) · [grill-me.md](./grill-me.md) · [ROADMAP.md](./ROADMAP.md) · [Stack Tecnológico Justificado](./docs/STACK_TECNOLOGICO.md)
+> [Design.md](./Design.md) · [grill-me.md](./grill-me.md) · [ROADMAP.md](./ROADMAP.md) · [Stack Tecnológico Justificado](./docs/STACK_TECNOLOGICO.md) · [Guía de Marca](./docs/brand/BRAND_GUIDELINES.md)
 
 ---
 
